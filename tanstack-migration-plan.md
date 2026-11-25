@@ -30,6 +30,8 @@ TanStack `/api/ai/suggest-emoji` now requires a session and matches Fresh's thre
 
 TanStack `/api/synthesis/parse` now matches Fresh's common-domain mock metadata and unknown-URL response shape. TanStack `/api/synthesis/create-artifact` now validates the parsed metadata and room access, then writes to the actual `artifacts` schema (`room_id`, `type`, `source_url`, `unstructured_data`). It requires a room because the current schema does not permit standalone artifacts. The `/create` page now offers link preview, room selection, and artifact saving, while retaining room/journal/thread navigation. Browser verification confirmed preview rendering at 375px and a clear 403 message for demo-mode saves. Fresh's quick-thought seeding and create-room/thread modal behavior still need parity review, and non-demo PostgreSQL artifact creation remains integration-unverified.
 
+TanStack `/api/extract` now also checks Fresh's `twitter:description` and `twitter:image` metadata fallbacks after the existing Open Graph/description tags.
+
 ## Done When
 
 - Every Fresh product page and API listed in this plan is reachable in TanStack.
