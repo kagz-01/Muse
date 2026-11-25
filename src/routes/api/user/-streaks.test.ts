@@ -139,4 +139,94 @@ describe("streak API", () => {
       expect.any(Array),
     );
   });
+
+  it("normalizes and stores streakable-action preferences", async () => {
+    const response = await postStreakResponse(requestWith({
+      action: "set_streak_preferences",
+      enabledStreakTypes: [" Room ", "idea", "room"],
+    }));
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      success: true,
+      enabledStreakTypes: ["room", "idea"],
+    });
+    expect(executeDB).toHaveBeenCalledWith(
+      expect.stringContaining("'{streak_types}'"),
+      JSON.stringify(["room", "idea"]),
+      "user-1",
+    );
+  });
+
+  it("rejects incomplete privacy settings rather than saving invalid state", async () => {
+    const response = await postStreakResponse(requestWith({
+      action: "set_permissions",
+      permissions: { show_active: true },
+    }));
+
+    expect(response.status).toBe(400);
+    expect(executeDB).not.toHaveBeenCalled();
+  });
+
+  it("saves complete privacy permissions", async () => {
+    const permissions = {
+      show_active: false,
+      show_mood: true,
+      show_room_titles: false,
+      show_journal_previews: true,
+    };
+    const response = await postStreakResponse(requestWith({
+      action: "set_permissions",
+      permissions,
+    }));
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ success: true, permissions });
+    expect(executeDB).toHaveBeenCalledWith(
+      expect.stringContaining("'{streak_permissions}'"),
+      JSON.stringify(permissions),
+      "user-1",
+    );
+  });
+
+  it("uses a freeze only when one is available", async () => {
+    transactionQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes("SELECT freeze_count")) {
+        return { rows: [{ freeze_count: 2 }] };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+
+    const response = await postStreakResponse(
+      requestWith({ action: "use_freeze" }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      success: true,
+      freezeCount: 1,
+    });
+    expect(transactionQuery).toHaveBeenCalledWith(
+      expect.stringContaining("UPDATE users SET freeze_count"),
+      [1, expect.any(String), "user-1"],
+    );
+  });
+
+  it("does not decrement a freeze balance below zero", async () => {
+    transactionQuery.mockImplementation(async (sql: string) =>
+      sql.includes("SELECT freeze_count")
+        ? { rows: [{ freeze_count: 0 }] }
+        : { rows: [], rowCount: 1 }
+    );
+
+    const response = await postStreakResponse(
+      requestWith({ action: "use_freeze" }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(transactionQuery).not.toHaveBeenCalledWith(
+      expect.stringContaining("UPDATE users SET freeze_count"),
+      expect.any(Array),
+    );
+  });
 });
