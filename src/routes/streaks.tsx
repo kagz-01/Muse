@@ -756,6 +756,10 @@ function StreaksPage() {
                     ))
                   )}
                 </select>
+                <p className="mt-2 text-xs text-[var(--muse-muted)]">
+                  Private items are saved to your account and are not shared
+                  publicly.
+                </p>
 
                 <div
                   role="group"
@@ -939,7 +943,7 @@ function StreaksPage() {
                   disabled={isCapturing}
                   className="mt-2 w-full rounded-xl border border-[var(--muse-border)] bg-[var(--muse-bg)] px-4 py-3 text-sm outline-none focus:border-canvas-primary disabled:opacity-60"
                 >
-                  <option value="network">Network spark</option>
+                  <option value="network">Private item</option>
                   <option value="journal">Private journal spark</option>
                   {parallelPartner && (
                     <option value={`partner:${parallelPartner.partner_id}`}>
@@ -987,7 +991,7 @@ function StreaksPage() {
                           className="rounded-2xl border border-[var(--muse-border)] bg-[var(--muse-surface)] p-4"
                         >
                           <p className="text-[10px] font-bold uppercase tracking-widest text-canvas-primary">
-                            {item.type}
+                            {item.type === "network" ? "Private item" : item.type}
                           </p>
                           <p className="mt-2 text-sm">{item.content}</p>
                           <time className="mt-2 block text-xs text-[var(--muse-muted)]">
@@ -1016,7 +1020,9 @@ function StreaksPage() {
                         >
                           <p className="text-sm">{spark.summary}</p>
                           <p className="mt-2 text-xs text-[var(--muse-muted)]">
-                            {spark.destination}
+                            {spark.destination === "network"
+                              ? "Private item"
+                              : spark.destination}
                           </p>
                         </li>
                       ))}

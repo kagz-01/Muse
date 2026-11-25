@@ -118,6 +118,25 @@ describe("streak API", () => {
     );
   });
 
+  it("keeps network captures private", async () => {
+    const response = await postStreakResponse(requestWith({
+      action: "capture_momentum",
+      type: "journal",
+      content: "A private network item",
+      destination: "network",
+      enabledStreakTypes: ["journal"],
+      skipAI: true,
+    }));
+
+    expect(response.status).toBe(200);
+    expect(transactionQuery).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "INSERT INTO items (user_id, title, is_public) VALUES ($1, $2, false)",
+      ),
+      ["user-1", "A private network item"],
+    );
+  });
+
   it("increments streak metrics for a contribution after yesterday", async () => {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);

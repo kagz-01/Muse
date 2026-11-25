@@ -259,7 +259,7 @@ async function createDestinationItem(
 
   if (destination === "network") {
     await client.query(
-      "INSERT INTO items (user_id, title) VALUES ($1, $2)",
+      "INSERT INTO items (user_id, title, is_public) VALUES ($1, $2, false)",
       [userId, content],
     );
     return;
