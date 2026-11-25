@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 interface StreakSnapshot {
   streak: {
@@ -30,7 +30,17 @@ interface StreakRequest {
   username: string;
 }
 
+interface PartnerSpark {
+  id: string;
+  content: string;
+  type: string;
+  created_at: string;
+  my_reaction: string | null;
+}
+
 type StreakSocialView = "momentum" | "circle" | "requests";
+
+const SPARK_REACTIONS = ["❤️", "🤯", "🔥", "💡", "🫀"];
 
 interface StreakPermissions {
   show_active: boolean;
@@ -99,6 +109,17 @@ function StreaksPage() {
   const [respondingRequestId, setRespondingRequestId] = useState<string | null>(
     null,
   );
+  const [selectedPartner, setSelectedPartner] = useState<
+    StreakCirclePartner | null
+  >(null);
+  const [partnerSparks, setPartnerSparks] = useState<PartnerSpark[]>([]);
+  const [sparkIndex, setSparkIndex] = useState(0);
+  const [isLoadingPartnerSparks, setIsLoadingPartnerSparks] = useState(false);
+  const [isSendingSparkAction, setIsSendingSparkAction] = useState(false);
+  const [sparkError, setSparkError] = useState("");
+  const [comment, setComment] = useState("");
+  const partnerViewerRef = useRef<HTMLElement | null>(null);
+  const closePartnerViewerRef = useRef<HTMLButtonElement | null>(null);
 
   const loadSnapshot = async (signal?: AbortSignal) => {
     const response = await fetch("/api/user/streaks", {
@@ -190,6 +211,36 @@ function StreaksPage() {
     void loadSocialView();
     return () => controller.abort();
   }, [socialView]);
+
+  useEffect(() => {
+    if (!selectedPartner) return;
+    closePartnerViewerRef.current?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSelectedPartner(null);
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const focusable = Array.from(
+        partnerViewerRef.current?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled])',
+        ) ?? [],
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    globalThis.addEventListener("keydown", handleKeyDown);
+    return () => globalThis.removeEventListener("keydown", handleKeyDown);
+  }, [selectedPartner]);
 
   const captureMomentum = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -383,6 +434,106 @@ function StreaksPage() {
       );
     } finally {
       setRespondingRequestId(null);
+    }
+  };
+
+  const openPartner = async (partner: StreakCirclePartner) => {
+    setSelectedPartner(partner);
+    setPartnerSparks([]);
+    setSparkIndex(0);
+    setComment("");
+    setSparkError("");
+    setIsLoadingPartnerSparks(true);
+    try {
+      const response = await fetch(
+        `/api/user/social?action=partner_sparks&partnerId=${
+          encodeURIComponent(partner.partner_id)
+        }`,
+        { credentials: "same-origin" },
+      );
+      if (!response.ok) {
+        throw new Error(
+          await response.text() || "Unable to load partner sparks.",
+        );
+      }
+      const result = await response.json() as { sparks?: PartnerSpark[] };
+      if (!Array.isArray(result.sparks)) {
+        throw new Error("The partner sparks response was invalid.");
+      }
+      setPartnerSparks(result.sparks);
+    } catch (loadError) {
+      setSparkError(
+        loadError instanceof Error
+          ? loadError.message
+          : "Unable to load partner sparks.",
+      );
+    } finally {
+      setIsLoadingPartnerSparks(false);
+    }
+  };
+
+  const reactToSpark = async (emoji: string) => {
+    const spark = partnerSparks[sparkIndex];
+    if (!spark || isSendingSparkAction) return;
+    setIsSendingSparkAction(true);
+    setSparkError("");
+    try {
+      const response = await fetch("/api/user/social", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "react", itemId: spark.id, emoji }),
+      });
+      if (!response.ok) {
+        throw new Error(await response.text() || "Unable to react to this spark.");
+      }
+      const myReaction = spark.my_reaction === emoji ? null : emoji;
+      setPartnerSparks((current) =>
+        current.map((item, index) =>
+          index === sparkIndex ? { ...item, my_reaction: myReaction } : item
+        )
+      );
+    } catch (actionError) {
+      setSparkError(
+        actionError instanceof Error
+          ? actionError.message
+          : "Unable to react to this spark.",
+      );
+    } finally {
+      setIsSendingSparkAction(false);
+    }
+  };
+
+  const commentOnSpark = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const spark = partnerSparks[sparkIndex];
+    if (!spark || !comment.trim() || isSendingSparkAction) return;
+    setIsSendingSparkAction(true);
+    setSparkError("");
+    try {
+      const response = await fetch("/api/user/social", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "comment",
+          itemId: spark.id,
+          content: comment.trim(),
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(await response.text() || "Unable to send your comment.");
+      }
+      setComment("");
+      setNotice("Comment sent.");
+    } catch (actionError) {
+      setSparkError(
+        actionError instanceof Error
+          ? actionError.message
+          : "Unable to send your comment.",
+      );
+    } finally {
+      setIsSendingSparkAction(false);
     }
   };
 
@@ -767,27 +918,34 @@ function StreaksPage() {
                     {circlePartners.map((partner) => (
                       <li
                         key={partner.partner_id}
-                        className="flex items-center gap-4 rounded-2xl border border-[var(--muse-border)] p-4"
+                        className="rounded-2xl border border-[var(--muse-border)]"
                       >
-                        <div
-                          aria-hidden="true"
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--muse-bg)] text-sm font-bold"
+                        <button
+                          type="button"
+                          aria-label={`Open ${partner.partner_name}'s public sparks`}
+                          onClick={() => void openPartner(partner)}
+                          className="flex w-full items-center gap-4 rounded-2xl p-4 text-left hover:bg-[var(--muse-bg)]"
                         >
-                          {partner.partner_name.charAt(0)}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium">
-                            {partner.partner_name}
-                          </p>
-                          {partner.partner_handle && (
-                            <p className="text-xs text-[var(--muse-muted)]">
-                              @{partner.partner_handle}
-                            </p>
-                          )}
-                        </div>
-                        <p className="shrink-0 text-xs text-[var(--muse-muted)]">
-                          {partner.partner_streak} day streak
-                        </p>
+                          <span
+                            aria-hidden="true"
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--muse-bg)] text-sm font-bold"
+                          >
+                            {partner.partner_name.charAt(0)}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-medium">
+                              {partner.partner_name}
+                            </span>
+                            {partner.partner_handle && (
+                              <span className="block text-xs text-[var(--muse-muted)]">
+                                @{partner.partner_handle}
+                              </span>
+                            )}
+                          </span>
+                          <span className="shrink-0 text-xs text-[var(--muse-muted)]">
+                            {partner.partner_streak} day streak
+                          </span>
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -861,6 +1019,155 @@ function StreaksPage() {
                 )}
               </section>
             ) : null}
+
+            {selectedPartner && (
+              <section
+                ref={partnerViewerRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="partner-spark-heading"
+                className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-[var(--muse-bg)] p-5 md:p-8"
+              >
+                <header className="flex items-center justify-between gap-4 border-b border-[var(--muse-border)] pb-4">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold uppercase tracking-widest text-[var(--muse-muted)]">
+                      {selectedPartner.partner_streak} day streak
+                    </p>
+                    <h2
+                      id="partner-spark-heading"
+                      className="mt-1 truncate text-xl font-semibold"
+                    >
+                      {selectedPartner.partner_name}&apos;s public sparks
+                    </h2>
+                  </div>
+                  <button
+                    ref={closePartnerViewerRef}
+                    type="button"
+                    onClick={() => setSelectedPartner(null)}
+                    className="shrink-0 rounded-full border border-[var(--muse-border)] px-4 py-2 text-xs font-bold uppercase tracking-widest"
+                  >
+                    Back to circle
+                  </button>
+                </header>
+
+                {sparkError && (
+                  <p
+                    role="alert"
+                    className="mt-4 rounded-xl border border-red-400/30 bg-red-950/30 px-4 py-3 text-sm text-red-200"
+                  >
+                    {sparkError}
+                  </p>
+                )}
+                {isLoadingPartnerSparks ? (
+                  <p className="flex flex-1 items-center justify-center text-sm text-[var(--muse-muted)]">
+                    Loading public sparks…
+                  </p>
+                ) : partnerSparks.length === 0 ? (
+                  <p className="flex flex-1 items-center justify-center text-sm text-[var(--muse-muted)]">
+                    No public sparks yet.
+                  </p>
+                ) : (
+                  <>
+                    <div
+                      aria-label={`Spark ${sparkIndex + 1} of ${partnerSparks.length}`}
+                      className="mt-6 flex gap-1.5"
+                    >
+                      {partnerSparks.map((spark, index) => (
+                        <span
+                          key={spark.id}
+                          className={`h-1 flex-1 rounded-full ${
+                            index === sparkIndex
+                              ? "bg-[var(--muse-text)]"
+                              : "bg-[var(--muse-border)]"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <article className="flex flex-1 flex-col justify-center py-10">
+                      <p className="text-xs font-bold uppercase tracking-widest text-[var(--muse-muted)]">
+                        {partnerSparks[sparkIndex]?.type === "network"
+                          ? "Public spark"
+                          : "Artifact"}
+                        {" · "}
+                        {partnerSparks[sparkIndex]
+                          ? new Date(
+                            partnerSparks[sparkIndex].created_at,
+                          ).toLocaleString()
+                          : ""}
+                      </p>
+                      <p className="mt-5 text-2xl font-semibold leading-snug md:text-4xl">
+                        {partnerSparks[sparkIndex]?.content}
+                      </p>
+                    </article>
+                    <div className="flex justify-between border-t border-[var(--muse-border)] py-4">
+                      <button
+                        type="button"
+                        disabled={sparkIndex === 0}
+                        onClick={() => setSparkIndex((index) => index - 1)}
+                        className="rounded-full border border-[var(--muse-border)] px-4 py-2 text-xs font-bold uppercase tracking-widest disabled:opacity-40"
+                      >
+                        Previous spark
+                      </button>
+                      <button
+                        type="button"
+                        disabled={sparkIndex >= partnerSparks.length - 1}
+                        onClick={() => setSparkIndex((index) => index + 1)}
+                        className="rounded-full border border-[var(--muse-border)] px-4 py-2 text-xs font-bold uppercase tracking-widest disabled:opacity-40"
+                      >
+                        Next spark
+                      </button>
+                    </div>
+                    <div className="border-t border-[var(--muse-border)] pt-5">
+                      <div className="flex flex-wrap justify-center gap-2">
+                        {SPARK_REACTIONS.map((emoji) => {
+                          const active =
+                            partnerSparks[sparkIndex]?.my_reaction === emoji;
+                          return (
+                            <button
+                              key={emoji}
+                              type="button"
+                              aria-label={`React with ${emoji}`}
+                              aria-pressed={active}
+                              disabled={isSendingSparkAction}
+                              onClick={() => void reactToSpark(emoji)}
+                              className={`h-11 w-11 rounded-full text-xl disabled:opacity-50 ${
+                                active
+                                  ? "bg-[var(--muse-text)]/20"
+                                  : "bg-[var(--muse-surface)] hover:bg-[var(--muse-border)]"
+                              }`}
+                            >
+                              {emoji}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <form onSubmit={commentOnSpark} className="mt-4 flex gap-2">
+                        <label className="sr-only" htmlFor="spark-comment">
+                          Reply with a thought
+                        </label>
+                        <input
+                          id="spark-comment"
+                          value={comment}
+                          onChange={(event) =>
+                            setComment(event.currentTarget.value)}
+                          maxLength={2000}
+                          placeholder="Reply with a thought…"
+                          disabled={isSendingSparkAction}
+                          className="min-w-0 flex-1 rounded-xl border border-[var(--muse-border)] bg-[var(--muse-surface)] px-4 py-3 text-sm outline-none focus:border-canvas-primary disabled:opacity-60"
+                        />
+                        <button
+                          type="submit"
+                          disabled={!comment.trim() || isSendingSparkAction}
+                          className="rounded-xl bg-[var(--muse-text)] px-4 py-3 text-xs font-bold uppercase tracking-widest text-[var(--muse-bg)] disabled:opacity-50"
+                        >
+                          {isSendingSparkAction ? "Sending…" : "Send"}
+                        </button>
+                      </form>
+                    </div>
+                  </>
+                )}
+              </section>
+            )}
           </>
         ) : (
           <p className="rounded-3xl border border-[var(--muse-border)] p-8 text-[var(--muse-muted)]">

@@ -78,6 +78,43 @@ describe("social API", () => {
     );
   });
 
+  it("returns a partner's public sparks with the current user's reaction", async () => {
+    vi.mocked(queryDB).mockImplementation(async (sql: string) =>
+      sql.includes("FROM entanglements")
+        ? [{ id: "entanglement-1" }]
+        : [{
+          id: "item-1",
+          content: "A public thought",
+          type: "network",
+          created_at: "2026-01-02T03:04:05.000Z",
+          my_reaction: "🔥",
+        }]
+    );
+
+    const response = await getSocialResponse(
+      new Request(
+        "https://muse.test/api/user/social?action=partner_sparks&partnerId=partner-1",
+      ),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      sparks: [{
+        id: "item-1",
+        content: "A public thought",
+        type: "network",
+        created_at: "2026-01-02T03:04:05.000Z",
+        my_reaction: "🔥",
+      }],
+    });
+    expect(queryDB).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining("sr.user_id = $2"),
+      "partner-1",
+      "user-1",
+    );
+  });
+
   it("accepts an inbound streak request for the current user", async () => {
     const response = await postSocialResponse(
       new Request("https://muse.test/api/user/social", {

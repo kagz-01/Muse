@@ -94,13 +94,17 @@ export async function getSocialResponse(request: Request): Promise<Response> {
       if (!accepted.length) return Response.json({ sparks: [] });
 
       const sparks = await queryDB(
-        `SELECT id, title AS content, created_at,
-                CASE WHEN room_id IS NULL THEN 'network' ELSE 'item' END AS type
-         FROM items
-         WHERE user_id = $1 AND is_public = true
-         ORDER BY created_at DESC
+        `SELECT i.id, i.title AS content, i.created_at,
+                CASE WHEN i.room_id IS NULL THEN 'network' ELSE 'item' END AS type,
+                (SELECT sr.emoji
+                 FROM spark_reactions sr
+                 WHERE sr.item_id = i.id AND sr.user_id = $2) AS my_reaction
+         FROM items i
+         WHERE i.user_id = $1 AND i.is_public = true
+         ORDER BY i.created_at DESC
          LIMIT 10`,
         partnerId,
+        userId,
       );
       return Response.json({ sparks });
     }
