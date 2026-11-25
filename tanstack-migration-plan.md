@@ -26,6 +26,10 @@ Streak capture now supports private items, private journal entries, accepted-par
 
 Matching URL paths do not establish parity for HTTP methods, authorization, persistence, error handling, or page behavior.
 
+TanStack `/api/ai/suggest-emoji` now requires a session and matches Fresh's three-emoji fallback when `GROQ_API_KEY` is absent; when configured, it calls Groq from the server and validates the three-emoji response. TanStack `/api/ai/socratic` now uses the same server-side Groq configuration, passes the user name, recent text, and context items, and surfaces configuration/upstream errors rather than returning a deterministic substitute. Both endpoints share the Groq completion helper; the app deployment configuration exposes the optional secret.
+
+TanStack `/api/synthesis/parse` now matches Fresh's common-domain mock metadata and unknown-URL response shape. TanStack `/api/synthesis/create-artifact` now validates the parsed metadata and room access, then writes to the actual `artifacts` schema (`room_id`, `type`, `source_url`, `unstructured_data`). It requires a room because the current schema does not permit standalone artifacts. The user-facing synthesis capture flow remains to be ported and verified.
+
 ## Done When
 
 - Every Fresh product page and API listed in this plan is reachable in TanStack.
