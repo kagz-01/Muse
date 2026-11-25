@@ -31,6 +31,16 @@ interface StreakRequest {
   username: string;
 }
 
+interface CaptureRoom {
+  id: string;
+  name: string;
+}
+
+interface CaptureThread {
+  id: string;
+  title: string;
+}
+
 interface PartnerSpark {
   id: string;
   content: string;
@@ -98,11 +108,33 @@ export const Route = createFileRoute("/streaks")({
   component: StreaksPage,
 });
 
+function getCaptureDestinationLabel(
+  destination: string,
+  rooms: CaptureRoom[],
+  threads: CaptureThread[],
+): string {
+  if (destination === "network") return "Private item";
+  if (destination === "journal") return "Private journal";
+  if (destination === "new_room") return "New room";
+  if (destination.startsWith("partner:")) return "Partner-only";
+  if (destination.startsWith("thread:")) {
+    const threadId = destination.slice("thread:".length);
+    return threads.find((thread) => thread.id === threadId)?.title ?? "Thread";
+  }
+  const roomId = destination.startsWith("room:")
+    ? destination.slice("room:".length)
+    : destination;
+  return rooms.find((room) => room.id === roomId)?.name ?? destination;
+}
+
 function StreaksPage() {
   const [snapshot, setSnapshot] = useState<StreakSnapshot | null>(null);
   const [contributionType, setContributionType] = useState("");
   const [content, setContent] = useState("");
   const [destination, setDestination] = useState("network");
+  const [newRoomName, setNewRoomName] = useState("");
+  const [captureRooms, setCaptureRooms] = useState<CaptureRoom[]>([]);
+  const [captureThreads, setCaptureThreads] = useState<CaptureThread[]>([]);
   const [captureMode, setCaptureMode] = useState<CaptureMode>("text");
   const [attachments, setAttachments] = useState<StreakAttachment[]>([]);
   const [isRecordingPlaceholder, setIsRecordingPlaceholder] = useState(false);
@@ -137,6 +169,15 @@ function StreaksPage() {
   const closePartnerViewerRef = useRef<HTMLButtonElement | null>(null);
   const momentumFormRef = useRef<HTMLFormElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const isCaptureRoom = (value: unknown): value is CaptureRoom =>
+    typeof value === "object" && value !== null &&
+    "id" in value && typeof value.id === "string" &&
+    "name" in value && typeof value.name === "string";
+  const isCaptureThread = (value: unknown): value is CaptureThread =>
+    typeof value === "object" && value !== null &&
+    "id" in value && typeof value.id === "string" &&
+    "title" in value && typeof value.title === "string";
 
   const loadSnapshot = async (signal?: AbortSignal) => {
     const response = await fetch("/api/user/streaks", {
@@ -174,6 +215,62 @@ function StreaksPage() {
       .finally(() => {
         if (!controller.signal.aborted) setIsLoading(false);
       });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const loadCaptureDestinations = async () => {
+      try {
+        const [roomsResponse, threadsResponse] = await Promise.all([
+          fetch("/api/rooms", {
+            credentials: "same-origin",
+            signal: controller.signal,
+          }),
+          fetch("/api/threads", {
+            credentials: "same-origin",
+            signal: controller.signal,
+          }),
+        ]);
+        if (
+          roomsResponse.status === 401 || threadsResponse.status === 401
+        ) {
+          globalThis.location.replace("/");
+          throw new Error("Your session has expired.");
+        }
+        if (!roomsResponse.ok || !threadsResponse.ok) {
+          throw new Error("Unable to load room and thread destinations.");
+        }
+
+        const [roomsData, threadsData]: [unknown, unknown] = await Promise.all([
+          roomsResponse.json(),
+          threadsResponse.json(),
+        ]);
+        if (!Array.isArray(roomsData) || !Array.isArray(threadsData)) {
+          throw new Error("Room and thread destination responses were invalid.");
+        }
+        const rooms = roomsData.filter(isCaptureRoom);
+        const threads = threadsData.filter(isCaptureThread);
+        if (
+          rooms.length !== roomsData.length ||
+          threads.length !== threadsData.length
+        ) {
+          throw new Error("Room and thread destination responses were invalid.");
+        }
+        setCaptureRooms(rooms);
+        setCaptureThreads(threads);
+      } catch (loadError) {
+        if (!controller.signal.aborted) {
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Unable to load room and thread destinations.",
+          );
+        }
+      }
+    };
+
+    void loadCaptureDestinations();
     return () => controller.abort();
   }, []);
 
@@ -298,6 +395,9 @@ function StreaksPage() {
           type: contributionType,
           content: contentWithAttachments,
           destination,
+          ...(destination === "new_room" && {
+            roomName: newRoomName.trim(),
+          }),
           enabledStreakTypes: snapshot.streak_preferences,
           skipAI: true,
         }),
@@ -315,6 +415,7 @@ function StreaksPage() {
       await loadSnapshot();
       setContent("");
       setAttachments([]);
+      setNewRoomName("");
       setCaptureMode("text");
       setIsRecordingPlaceholder(false);
       if (destination.startsWith("partner:")) {
@@ -756,10 +857,6 @@ function StreaksPage() {
                     ))
                   )}
                 </select>
-                <p className="mt-2 text-xs text-[var(--muse-muted)]">
-                  Private items are saved to your account and are not shared
-                  publicly.
-                </p>
 
                 <div
                   role="group"
@@ -939,23 +1036,68 @@ function StreaksPage() {
                     if (!nextDestination.startsWith("partner:")) {
                       setParallelPartner(null);
                     }
+                    if (nextDestination !== "new_room") setNewRoomName("");
                   }}
                   disabled={isCapturing}
                   className="mt-2 w-full rounded-xl border border-[var(--muse-border)] bg-[var(--muse-bg)] px-4 py-3 text-sm outline-none focus:border-canvas-primary disabled:opacity-60"
                 >
                   <option value="network">Private item</option>
                   <option value="journal">Private journal spark</option>
+                  <option value="new_room">Create a new room</option>
+                  {captureRooms.length > 0 && (
+                    <optgroup label="Add to room">
+                      {captureRooms.map((room) => (
+                        <option key={room.id} value={`room:${room.id}`}>
+                          {room.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {captureThreads.length > 0 && (
+                    <optgroup label="Add to thread">
+                      {captureThreads.map((thread) => (
+                        <option key={thread.id} value={`thread:${thread.id}`}>
+                          {thread.title}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                   {parallelPartner && (
                     <option value={`partner:${parallelPartner.partner_id}`}>
                       Share only with {parallelPartner.partner_name}
                     </option>
                   )}
                 </select>
+                {destination === "new_room" && (
+                  <label
+                    htmlFor="new-room-name"
+                    className="mt-4 block text-xs font-bold uppercase tracking-widest text-[var(--muse-muted)]"
+                  >
+                    New room name
+                    <input
+                      id="new-room-name"
+                      required
+                      maxLength={255}
+                      value={newRoomName}
+                      onChange={(event) =>
+                        setNewRoomName(event.currentTarget.value)}
+                      disabled={isCapturing}
+                      className="mt-2 w-full rounded-xl border border-[var(--muse-border)] bg-[var(--muse-bg)] px-4 py-3 text-sm font-normal normal-case tracking-normal text-[var(--muse-text)] outline-none focus:border-canvas-primary disabled:opacity-60"
+                    />
+                  </label>
+                )}
+                {destination === "network" && (
+                  <p className="mt-2 text-xs text-[var(--muse-muted)]">
+                    Private items are saved to your account and are not shared
+                    publicly.
+                  </p>
+                )}
 
                 <button
                   type="submit"
                   disabled={isCapturing ||
                     (captureMode === "text" && !content.trim()) ||
+                    (destination === "new_room" && !newRoomName.trim()) ||
                     snapshot.streak_preferences.length === 0}
                   className="mt-6 w-full rounded-full bg-[var(--muse-text)] px-5 py-3 text-xs font-bold uppercase tracking-widest text-[var(--muse-bg)] disabled:opacity-50"
                 >
@@ -1020,9 +1162,11 @@ function StreaksPage() {
                         >
                           <p className="text-sm">{spark.summary}</p>
                           <p className="mt-2 text-xs text-[var(--muse-muted)]">
-                            {spark.destination === "network"
-                              ? "Private item"
-                              : spark.destination}
+                            {getCaptureDestinationLabel(
+                              spark.destination,
+                              captureRooms,
+                              captureThreads,
+                            )}
                           </p>
                         </li>
                       ))}

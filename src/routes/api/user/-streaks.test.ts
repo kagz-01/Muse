@@ -137,6 +137,238 @@ describe("streak API", () => {
     );
   });
 
+  it("creates a private room and item for a new-room destination", async () => {
+    const roomId = "00000000-0000-4000-8000-000000000003";
+    transactionQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes("INSERT INTO rooms")) {
+        return { rows: [{ id: roomId }] };
+      }
+      if (sql.includes("SELECT current_streak")) {
+        return {
+          rows: [{
+            current_streak: 4,
+            longest_streak: 8,
+            total_journal_days: 15,
+            last_entry_date: new Date().toDateString(),
+            milestones_unlocked: [7],
+          }],
+        };
+      }
+      if (sql.includes("INSERT INTO streak_events")) {
+        return { rows: [{ id: "event-1" }] };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+
+    const response = await postStreakResponse(requestWith({
+      action: "capture_momentum",
+      type: "room",
+      content: "A new room's first spark",
+      destination: "new_room",
+      roomName: "Research notes",
+      enabledStreakTypes: ["room"],
+      skipAI: true,
+    }));
+
+    expect(response.status).toBe(200);
+    expect(transactionQuery).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO rooms"),
+      ["user-1", "Research notes"],
+    );
+    expect(transactionQuery).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO items"),
+      ["user-1", roomId, "A new room's first spark"],
+    );
+  });
+
+  it("requires a room name before starting a new-room transaction", async () => {
+    const response = await postStreakResponse(requestWith({
+      action: "capture_momentum",
+      type: "room",
+      content: "A first spark",
+      destination: "new_room",
+      enabledStreakTypes: ["room"],
+      skipAI: true,
+    }));
+
+    expect(response.status).toBe(400);
+    expect(withTransaction).not.toHaveBeenCalled();
+  });
+
+  it("adds a private item to an accessible room", async () => {
+    const roomId = "00000000-0000-4000-8000-000000000008";
+    transactionQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM rooms r")) return { rows: [{ id: roomId }] };
+      if (sql.includes("SELECT current_streak")) {
+        return {
+          rows: [{
+            current_streak: 4,
+            longest_streak: 8,
+            total_journal_days: 15,
+            last_entry_date: new Date().toDateString(),
+            milestones_unlocked: [7],
+          }],
+        };
+      }
+      if (sql.includes("INSERT INTO streak_events")) {
+        return { rows: [{ id: "event-1" }] };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+
+    const response = await postStreakResponse(requestWith({
+      action: "capture_momentum",
+      type: "room",
+      content: "A room insight",
+      destination: `room:${roomId}`,
+      enabledStreakTypes: ["room"],
+      skipAI: true,
+    }));
+
+    expect(response.status).toBe(200);
+    expect(transactionQuery).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO items"),
+      ["user-1", roomId, "A room insight"],
+    );
+  });
+
+  it("rejects inaccessible room destinations", async () => {
+    const roomId = "00000000-0000-4000-8000-000000000009";
+    transactionQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM rooms r")) return { rows: [] };
+      if (sql.includes("SELECT current_streak")) {
+        return {
+          rows: [{
+            current_streak: 4,
+            longest_streak: 8,
+            total_journal_days: 15,
+            last_entry_date: new Date().toDateString(),
+            milestones_unlocked: [7],
+          }],
+        };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+
+    const response = await postStreakResponse(requestWith({
+      action: "capture_momentum",
+      type: "room",
+      content: "An unauthorized insight",
+      destination: `room:${roomId}`,
+      enabledStreakTypes: ["room"],
+      skipAI: true,
+    }));
+
+    expect(response.status).toBe(404);
+    expect(transactionQuery).not.toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO items"),
+      expect.any(Array),
+    );
+  });
+
+  it("rejects unknown capture destinations", async () => {
+    const response = await postStreakResponse(requestWith({
+      action: "capture_momentum",
+      type: "room",
+      content: "A capture",
+      destination: "unknown-destination",
+      enabledStreakTypes: ["room"],
+      skipAI: true,
+    }));
+
+    expect(response.status).toBe(400);
+    expect(transactionQuery).not.toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO items"),
+      expect.any(Array),
+    );
+  });
+
+  it("adds a private item to an accessible thread", async () => {
+    const threadId = "00000000-0000-4000-8000-000000000004";
+    const roomId = "00000000-0000-4000-8000-000000000005";
+    const itemId = "00000000-0000-4000-8000-000000000006";
+    transactionQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM threads t")) {
+        return { rows: [{ id: threadId, room_id: roomId }] };
+      }
+      if (sql.includes("INSERT INTO items")) {
+        return { rows: [{ id: itemId }] };
+      }
+      if (sql.includes("SELECT current_streak")) {
+        return {
+          rows: [{
+            current_streak: 4,
+            longest_streak: 8,
+            total_journal_days: 15,
+            last_entry_date: new Date().toDateString(),
+            milestones_unlocked: [7],
+          }],
+        };
+      }
+      if (sql.includes("INSERT INTO streak_events")) {
+        return { rows: [{ id: "event-1" }] };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+
+    const response = await postStreakResponse(requestWith({
+      action: "capture_momentum",
+      type: "thread",
+      content: "A thread insight",
+      destination: `thread:${threadId}`,
+      enabledStreakTypes: ["thread"],
+      skipAI: true,
+    }));
+
+    expect(response.status).toBe(200);
+    expect(transactionQuery).toHaveBeenCalledWith(
+      expect.stringContaining("WHERE t.id = $1"),
+      [threadId, "user-1"],
+    );
+    expect(transactionQuery).toHaveBeenCalledWith(
+      expect.stringContaining("RETURNING id"),
+      ["user-1", roomId, "A thread insight"],
+    );
+    expect(transactionQuery).toHaveBeenCalledWith(
+      expect.stringContaining("UPDATE threads"),
+      [itemId, threadId],
+    );
+  });
+
+  it("rejects thread captures when the user has no access", async () => {
+    const threadId = "00000000-0000-4000-8000-000000000007";
+    transactionQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM threads t")) return { rows: [] };
+      if (sql.includes("SELECT current_streak")) {
+        return {
+          rows: [{
+            current_streak: 4,
+            longest_streak: 8,
+            total_journal_days: 15,
+            last_entry_date: new Date().toDateString(),
+            milestones_unlocked: [7],
+          }],
+        };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+
+    const response = await postStreakResponse(requestWith({
+      action: "capture_momentum",
+      type: "thread",
+      content: "A private thread insight",
+      destination: `thread:${threadId}`,
+      enabledStreakTypes: ["thread"],
+      skipAI: true,
+    }));
+
+    expect(response.status).toBe(404);
+    expect(transactionQuery).not.toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO items"),
+      expect.any(Array),
+    );
+  });
+
   it("increments streak metrics for a contribution after yesterday", async () => {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);

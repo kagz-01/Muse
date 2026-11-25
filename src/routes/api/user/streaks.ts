@@ -21,6 +21,8 @@ const DEFAULT_PERMISSIONS = {
 } as const;
 
 const DEFAULT_CONTENT = "A meaningful resonance ritual was completed";
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type JsonRecord = Record<string, unknown>;
 
@@ -206,6 +208,7 @@ async function createDestinationItem(
   userId: string,
   destination: string,
   content: string,
+  roomName: string,
 ): Promise<void> {
   if (destination === "journal") {
     await client.query(
@@ -218,19 +221,27 @@ async function createDestinationItem(
   }
 
   if (destination === "new_room") {
+    const roomResult = await client.query(
+      `INSERT INTO rooms (user_id, title, is_public)
+       VALUES ($1, $2, false)
+       RETURNING id`,
+      [userId, roomName],
+    );
+    const roomId: unknown = roomResult.rows[0]?.id;
+    if (typeof roomId !== "string") {
+      throw new Error("Unable to create destination room");
+    }
     await client.query(
-      "INSERT INTO rooms (user_id, title) VALUES ($1, $2)",
-      [userId, content],
+      `INSERT INTO items (user_id, room_id, title, is_public)
+       VALUES ($1, $2, $3, false)`,
+      [userId, roomId, content],
     );
     return;
   }
 
   if (destination.startsWith("partner:")) {
     const partnerId = destination.slice("partner:".length);
-    if (
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-        .test(partnerId)
-    ) {
+    if (!UUID_PATTERN.test(partnerId)) {
       throw new StreakOperationError("Invalid partner ID", 400);
     }
     const acceptedPartner = await client.query(
@@ -257,6 +268,51 @@ async function createDestinationItem(
     return;
   }
 
+  if (destination.startsWith("thread:")) {
+    const threadId = destination.slice("thread:".length);
+    if (!UUID_PATTERN.test(threadId)) {
+      throw new StreakOperationError("Invalid thread ID", 400);
+    }
+    const threadResult = await client.query(
+      `SELECT t.id, t.room_id
+       FROM threads t
+       LEFT JOIN rooms r ON r.id = t.room_id
+       LEFT JOIN room_collaborators rc ON rc.room_id = r.id
+       WHERE t.id = $1
+         AND (t.user_id = $2 OR r.user_id = $2 OR rc.user_id = $2)
+       LIMIT 1
+       FOR UPDATE OF t`,
+      [threadId, userId],
+    );
+    const threadRow = threadResult.rows[0] as
+      | { id: string; room_id: string | null }
+      | undefined;
+    if (!threadRow) {
+      throw new StreakOperationError("Thread not found or inaccessible", 404);
+    }
+    const itemResult = await client.query(
+      `INSERT INTO items (user_id, room_id, title, is_public)
+       VALUES ($1, $2, $3, false)
+       RETURNING id`,
+      [userId, threadRow.room_id, content],
+    );
+    const itemId: unknown = itemResult.rows[0]?.id;
+    if (typeof itemId !== "string") {
+      throw new Error("Unable to create thread item");
+    }
+    await client.query(
+      `UPDATE threads
+       SET artifact_ids = array_append(
+             COALESCE(artifact_ids, ARRAY[]::UUID[]),
+             $1::UUID
+           ),
+           updated_at = NOW()
+       WHERE id = $2`,
+      [itemId, threadId],
+    );
+    return;
+  }
+
   if (destination === "network") {
     await client.query(
       "INSERT INTO items (user_id, title, is_public) VALUES ($1, $2, false)",
@@ -265,10 +321,15 @@ async function createDestinationItem(
     return;
   }
 
-  const roomId = destination.length > 10 && !destination.startsWith("thread:")
+  const roomId = destination.startsWith("room:")
+    ? destination.slice("room:".length)
+    : destination.length > 10
     ? destination
     : null;
   if (roomId) {
+    if (!UUID_PATTERN.test(roomId)) {
+      throw new StreakOperationError("Invalid room ID", 400);
+    }
     const accessibleRoom = await client.query(
       `SELECT r.id
        FROM rooms r
@@ -281,16 +342,14 @@ async function createDestinationItem(
       throw new StreakOperationError("Room not found or inaccessible", 404);
     }
     await client.query(
-      "INSERT INTO items (user_id, room_id, title) VALUES ($1, $2, $3)",
+      `INSERT INTO items (user_id, room_id, title, is_public)
+       VALUES ($1, $2, $3, false)`,
       [userId, roomId, content],
     );
     return;
   }
 
-  await client.query(
-    "INSERT INTO items (user_id, title) VALUES ($1, $2)",
-    [userId, content],
-  );
+  throw new StreakOperationError("Invalid destination", 400);
 }
 
 async function captureMomentum(
@@ -304,6 +363,12 @@ async function captureMomentum(
       body.destination.trim()
     ? body.destination.trim()
     : "journal";
+  const roomName = typeof body.roomName === "string"
+    ? body.roomName.trim()
+    : "";
+  if (destination === "new_room" && (!roomName || roomName.length > 255)) {
+    return new Response("A valid room name is required", { status: 400 });
+  }
   const content = typeof body.content === "string" && body.content.trim()
     ? body.content.trim()
     : DEFAULT_CONTENT;
@@ -337,7 +402,13 @@ async function captureMomentum(
       const row = userRows.rows[0] as JsonRecord | undefined;
       if (!row) throw new StreakOperationError("User not found", 404);
 
-      await createDestinationItem(client, userId, destination, content);
+      await createDestinationItem(
+        client,
+        userId,
+        destination,
+        content,
+        roomName,
+      );
 
       const currentStreak = Number(row.current_streak || 0);
       const longestStreak = Number(row.longest_streak || 0);
