@@ -49,6 +49,61 @@ describe("social API", () => {
     );
   });
 
+  it("returns inbound pending streak requests", async () => {
+    vi.mocked(queryDB).mockResolvedValue([
+      {
+        id: "request-1",
+        requester_id: "user-2",
+        name: "Muse",
+        username: "muse",
+      },
+    ]);
+
+    const response = await getSocialResponse(
+      new Request("https://muse.test/api/user/social?action=requests"),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      requests: [{
+        id: "request-1",
+        requester_id: "user-2",
+        name: "Muse",
+        username: "muse",
+      }],
+    });
+    expect(queryDB).toHaveBeenCalledWith(
+      expect.stringContaining("e.addressee_id = $1 AND e.status = 'pending'"),
+      "user-1",
+    );
+  });
+
+  it("accepts an inbound streak request for the current user", async () => {
+    const response = await postSocialResponse(
+      new Request("https://muse.test/api/user/social", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "respond_request",
+          requestId: "request-1",
+          accept: true,
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      success: true,
+      status: "accepted",
+    });
+    expect(executeDB).toHaveBeenCalledWith(
+      expect.stringContaining("WHERE id = $2 AND addressee_id = $3"),
+      "accepted",
+      "request-1",
+      "user-1",
+    );
+  });
+
   it("blocks comments on items the user cannot access", async () => {
     vi.mocked(queryDB).mockResolvedValue([]);
 

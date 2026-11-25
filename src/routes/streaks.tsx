@@ -16,6 +16,22 @@ interface StreakSnapshot {
   streak_preferences: string[];
 }
 
+interface StreakCirclePartner {
+  partner_id: string;
+  partner_name: string;
+  partner_handle: string | null;
+  partner_streak: number;
+}
+
+interface StreakRequest {
+  id: string;
+  requester_id: string;
+  name: string;
+  username: string;
+}
+
+type StreakSocialView = "momentum" | "circle" | "requests";
+
 interface StreakPermissions {
   show_active: boolean;
   show_mood: boolean;
@@ -74,6 +90,15 @@ function StreaksPage() {
   const [isUsingFreeze, setIsUsingFreeze] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [socialView, setSocialView] = useState<StreakSocialView>("momentum");
+  const [circlePartners, setCirclePartners] = useState<StreakCirclePartner[]>(
+    [],
+  );
+  const [requests, setRequests] = useState<StreakRequest[]>([]);
+  const [isLoadingSocial, setIsLoadingSocial] = useState(false);
+  const [respondingRequestId, setRespondingRequestId] = useState<string | null>(
+    null,
+  );
 
   const loadSnapshot = async (signal?: AbortSignal) => {
     const response = await fetch("/api/user/streaks", {
@@ -113,6 +138,58 @@ function StreaksPage() {
       });
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (socialView === "momentum") return;
+    const controller = new AbortController();
+    const action = socialView === "circle" ? "entanglements" : "requests";
+
+    const loadSocialView = async () => {
+      setIsLoadingSocial(true);
+      setError("");
+      try {
+        const response = await fetch(
+          `/api/user/social?action=${action}`,
+          { credentials: "same-origin", signal: controller.signal },
+        );
+        if (!response.ok) {
+          throw new Error(
+            await response.text() || "Unable to load streak social data.",
+          );
+        }
+        if (socialView === "circle") {
+          const result = await response.json() as {
+            entanglements?: StreakCirclePartner[];
+          };
+          if (!Array.isArray(result.entanglements)) {
+            throw new Error("The streak circle response was invalid.");
+          }
+          setCirclePartners(result.entanglements);
+        } else {
+          const result = await response.json() as {
+            requests?: StreakRequest[];
+          };
+          if (!Array.isArray(result.requests)) {
+            throw new Error("The streak requests response was invalid.");
+          }
+          setRequests(result.requests);
+        }
+      } catch (loadError) {
+        if (!controller.signal.aborted) {
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Unable to load streak social data.",
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsLoadingSocial(false);
+      }
+    };
+
+    void loadSocialView();
+    return () => controller.abort();
+  }, [socialView]);
 
   const captureMomentum = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -275,6 +352,40 @@ function StreaksPage() {
     }
   };
 
+  const respondToRequest = async (requestId: string, accept: boolean) => {
+    setRespondingRequestId(requestId);
+    setError("");
+    try {
+      const response = await fetch("/api/user/social", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "respond_request",
+          requestId,
+          accept,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(
+          await response.text() || "Unable to respond to the streak request.",
+        );
+      }
+      setRequests((current) =>
+        current.filter((request) => request.id !== requestId)
+      );
+      setNotice(accept ? "Streak request accepted." : "Streak request ignored.");
+    } catch (responseError) {
+      setError(
+        responseError instanceof Error
+          ? responseError.message
+          : "Unable to respond to the streak request.",
+      );
+    } finally {
+      setRespondingRequestId(null);
+    }
+  };
+
   return (
     <main className="min-h-screen bg-[var(--muse-bg)] px-5 py-8 text-[var(--muse-text)] md:px-10 md:py-12">
       <div className="mx-auto max-w-5xl">
@@ -328,7 +439,37 @@ function StreaksPage() {
           </p>
         ) : snapshot ? (
           <>
+            <nav
+              aria-label="Streak views"
+              className="mb-8 flex flex-wrap gap-2 border-b border-[var(--muse-border)] pb-4"
+            >
+              {([
+                ["momentum", "Momentum"],
+                ["circle", "Streak circle"],
+                ["requests", "Requests"],
+              ] as const).map(([view, label]) => (
+                <button
+                  key={view}
+                  type="button"
+                  aria-pressed={socialView === view}
+                  onClick={() => setSocialView(view)}
+                  className={`rounded-full px-4 py-2 text-xs font-bold uppercase tracking-widest ${
+                    socialView === view
+                      ? "bg-[var(--muse-text)] text-[var(--muse-bg)]"
+                      : "text-[var(--muse-muted)] hover:text-[var(--muse-text)]"
+                  }`}
+                >
+                  {label}
+                  {view === "requests" && requests.length > 0
+                    ? ` (${requests.length})`
+                    : ""}
+                </button>
+              ))}
+            </nav>
+
             <section
+              hidden={socialView !== "momentum"}
+              style={{ display: socialView === "momentum" ? undefined : "none" }}
               aria-label="Streak summary"
               className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
             >
@@ -338,7 +479,11 @@ function StreaksPage() {
               <StreakStat label="Freeze days" value={snapshot.streak.freeze_count} />
             </section>
 
-            <section className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <section
+              hidden={socialView !== "momentum"}
+              style={{ display: socialView === "momentum" ? undefined : "none" }}
+              className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
+            >
               <form
                 onSubmit={captureMomentum}
                 className="h-fit rounded-3xl border border-[var(--muse-border)] bg-[var(--muse-surface)] p-6"
@@ -485,6 +630,8 @@ function StreaksPage() {
             </section>
 
             <section
+              hidden={socialView !== "momentum"}
+              style={{ display: socialView === "momentum" ? undefined : "none" }}
               aria-labelledby="streak-settings-heading"
               className="mt-10 rounded-3xl border border-[var(--muse-border)] bg-[var(--muse-surface)] p-6"
             >
@@ -582,6 +729,138 @@ function StreaksPage() {
                 </section>
               </div>
             </section>
+
+            {socialView === "circle" ? (
+              <section
+                aria-label="Streak circle"
+                className="rounded-3xl border border-[var(--muse-border)] bg-[var(--muse-surface)] p-6"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-widest text-[var(--muse-muted)]">
+                      Streak circle
+                    </p>
+                    <h2 className="mt-2 text-2xl font-semibold">
+                      Your people, your rhythm
+                    </h2>
+                    <p className="mt-2 max-w-2xl text-sm text-[var(--muse-muted)]">
+                      Accepted streak partners and their current momentum.
+                    </p>
+                  </div>
+                  <p className="rounded-full border border-[var(--muse-border)] px-3 py-1 text-xs text-[var(--muse-muted)]">
+                    {isLoadingSocial
+                      ? "Loading…"
+                      : `${circlePartners.length} active`}
+                  </p>
+                </div>
+                {isLoadingSocial ? (
+                  <p className="mt-6 rounded-2xl border border-dashed border-[var(--muse-border)] p-6 text-sm text-[var(--muse-muted)]">
+                    Loading your streak circle…
+                  </p>
+                ) : circlePartners.length === 0 ? (
+                  <p className="mt-6 rounded-2xl border border-dashed border-[var(--muse-border)] p-6 text-sm text-[var(--muse-muted)]">
+                    Your circle is empty. Accepted streak requests will appear
+                    here.
+                  </p>
+                ) : (
+                  <ul className="mt-6 grid gap-3 md:grid-cols-2">
+                    {circlePartners.map((partner) => (
+                      <li
+                        key={partner.partner_id}
+                        className="flex items-center gap-4 rounded-2xl border border-[var(--muse-border)] p-4"
+                      >
+                        <div
+                          aria-hidden="true"
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--muse-bg)] text-sm font-bold"
+                        >
+                          {partner.partner_name.charAt(0)}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium">
+                            {partner.partner_name}
+                          </p>
+                          {partner.partner_handle && (
+                            <p className="text-xs text-[var(--muse-muted)]">
+                              @{partner.partner_handle}
+                            </p>
+                          )}
+                        </div>
+                        <p className="shrink-0 text-xs text-[var(--muse-muted)]">
+                          {partner.partner_streak} day streak
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            ) : socialView === "requests" ? (
+              <section
+                aria-label="Streak requests"
+                className="rounded-3xl border border-[var(--muse-border)] bg-[var(--muse-surface)] p-6"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-widest text-[var(--muse-muted)]">
+                      Requests
+                    </p>
+                    <h2 className="mt-2 text-2xl font-semibold">
+                      People who want to streak with you
+                    </h2>
+                  </div>
+                  <p className="text-xs text-[var(--muse-muted)]">
+                    {isLoadingSocial ? "Loading…" : `${requests.length} pending`}
+                  </p>
+                </div>
+                {isLoadingSocial ? (
+                  <p className="mt-6 rounded-2xl border border-dashed border-[var(--muse-border)] p-6 text-sm text-[var(--muse-muted)]">
+                    Loading requests…
+                  </p>
+                ) : requests.length === 0 ? (
+                  <p className="mt-6 rounded-2xl border border-dashed border-[var(--muse-border)] p-6 text-sm text-[var(--muse-muted)]">
+                    No one is asking to streak with you yet. New requests will
+                    appear here.
+                  </p>
+                ) : (
+                  <ul className="mt-6 space-y-3">
+                    {requests.map((request) => (
+                      <li
+                        key={request.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--muse-border)] p-4"
+                      >
+                        <div>
+                          <p className="font-medium">{request.name}</p>
+                          <p className="text-xs text-[var(--muse-muted)]">
+                            @{request.username}
+                          </p>
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={respondingRequestId !== null}
+                            onClick={() =>
+                              void respondToRequest(request.id, true)}
+                            className="rounded-full bg-[var(--muse-text)] px-4 py-2 text-xs font-bold uppercase tracking-widest text-[var(--muse-bg)] disabled:opacity-50"
+                          >
+                            {respondingRequestId === request.id
+                              ? "Saving…"
+                              : "Accept"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={respondingRequestId !== null}
+                            onClick={() =>
+                              void respondToRequest(request.id, false)}
+                            className="rounded-full border border-[var(--muse-border)] px-4 py-2 text-xs font-bold uppercase tracking-widest disabled:opacity-50"
+                          >
+                            Ignore
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            ) : null}
           </>
         ) : (
           <p className="rounded-3xl border border-[var(--muse-border)] p-8 text-[var(--muse-muted)]">
