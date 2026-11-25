@@ -24,6 +24,14 @@ The current generated route-tree comparison has no Fresh-only URL paths. This es
 
 Streak capture now supports private items, private journal entries, accepted-partner shares, creating a private room with the captured item, adding an item to an accessible room, and adding an item to an accessible thread. Room/thread selections load from authenticated APIs; server writes enforce room/thread access inside the streak transaction. Thread capture links the private item through `threads.artifact_ids`; Fresh's old `thread:general` implementation instead writes a non-UUID string as `items.room_id` and is broken. The user's decision is to keep network captures private; TanStack labels them explicitly and sets `is_public=false` directly. Fresh's “Publish to Network” label remains misleading until its reference behavior is corrected or removed during final cleanup. PostgreSQL integration verification is still outstanding.
 
+### UI parity findings (in progress)
+
+- Fresh's landing components and the TanStack landing page share the same primary layout and copy.
+- TanStack `/auth` now renders the existing authentication modal with Fresh's `mode=login|signup` behavior. TanStack `/reset-password` now matches Fresh's invalid-link, password confirmation, visibility toggle, success, and request payload behavior (`email`, `token`, and `newPassword`).
+- The shared Fresh app shell (`AppLayoutWrapper`, `AppHeader`, and `AppMenu`) has not yet been ported to TanStack.
+- The current TanStack `/dashboard`, `/rooms`, `/settings`, and `/create` screens are simplified or redesigned versions, not faithful page ports. `/create` must be restored to Fresh's Create Hub before parity can be claimed.
+- TanStack `/threads`, profile, journal/community, discovery, mirror, actions, and AI analysis pages still require direct visual and interaction comparison against their Fresh counterparts. Keep all of these open until verified; do not infer parity from their routes or APIs.
+
 Matching URL paths do not establish parity for HTTP methods, authorization, persistence, error handling, or page behavior.
 
 TanStack `/api/ai/suggest-emoji` now requires a session and matches Fresh's three-emoji fallback when `GROQ_API_KEY` is absent; when configured, it calls Groq from the server and validates the three-emoji response. TanStack `/api/ai/socratic` now uses the same server-side Groq configuration, passes the user name, recent text, and context items, and surfaces configuration/upstream errors rather than returning a deterministic substitute. Both endpoints share the Groq completion helper; the app deployment configuration exposes the optional secret.
