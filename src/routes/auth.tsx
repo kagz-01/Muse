@@ -1,2 +1,24 @@
 import { createFileRoute } from "@tanstack/react-router";
-export const Route=createFileRoute("/auth")({component(){return<main className="grid min-h-screen place-items-center bg-[var(--muse-bg)] p-5 text-[var(--muse-text)]"><a href="/" className="rounded-3xl border border-[var(--muse-border)] px-8 py-6 text-lg font-semibold">Continue to Muse</a></main>}});
+import AuthModal from "../components/modals/AuthModal";
+
+export const Route = createFileRoute("/auth")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    mode: search.mode === "signup" ? "signup" : "login",
+  }),
+  component: AuthPage,
+});
+
+function AuthPage() {
+  const { mode } = Route.useSearch();
+
+  return (
+    <div className="min-h-screen bg-[#07070a] text-white">
+      <AuthModal
+        initialMode={mode}
+        onClose={() => {
+          globalThis.location.href = "/";
+        }}
+      />
+    </div>
+  );
+}
