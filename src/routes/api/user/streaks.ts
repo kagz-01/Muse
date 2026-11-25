@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import { getSessionUser, isDemoUser } from "../../../server/auth";
 import { AI_ENGINE_URL } from "../../../server/services";
 import { executeDB, queryDB, withTransaction } from "../../../server/db";
+import { generateBlockchainHash } from "../../../server/crypto";
 import {
   buildSparkSummary,
   computeResonanceWeight,
@@ -206,6 +207,16 @@ async function createDestinationItem(
   destination: string,
   content: string,
 ): Promise<void> {
+  if (destination === "journal") {
+    await client.query(
+      `INSERT INTO journal_entries
+         (user_id, raw_thought, blockchain_hash, is_public)
+       VALUES ($1, $2, $3, false)`,
+      [userId, content, await generateBlockchainHash(content)],
+    );
+    return;
+  }
+
   if (destination === "new_room") {
     await client.query(
       "INSERT INTO rooms (user_id, title) VALUES ($1, $2)",

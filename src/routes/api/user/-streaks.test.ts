@@ -97,6 +97,27 @@ describe("streak API", () => {
     );
   });
 
+  it("saves journal destinations as private journal entries", async () => {
+    const response = await postStreakResponse(requestWith({
+      action: "capture_momentum",
+      type: "journal",
+      content: "A private reflection",
+      destination: "journal",
+      enabledStreakTypes: ["journal"],
+      skipAI: true,
+    }));
+
+    expect(response.status).toBe(200);
+    expect(transactionQuery).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO journal_entries"),
+      ["user-1", "A private reflection", expect.any(String)],
+    );
+    expect(transactionQuery).not.toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO items"),
+      expect.any(Array),
+    );
+  });
+
   it("increments streak metrics for a contribution after yesterday", async () => {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);

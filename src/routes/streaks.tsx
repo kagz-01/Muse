@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Camera, Mic, Plus, Video } from "lucide-react";
 
 interface StreakSnapshot {
   streak: {
@@ -39,6 +40,14 @@ interface PartnerSpark {
 }
 
 type StreakSocialView = "momentum" | "circle" | "requests";
+type CaptureMode = "text" | "voice" | "camera";
+type AttachmentType = "file" | "photo" | "video" | "voice";
+
+interface StreakAttachment {
+  id: string;
+  type: AttachmentType;
+  name: string;
+}
 
 const SPARK_REACTIONS = ["❤️", "🤯", "🔥", "💡", "🫀"];
 
@@ -94,6 +103,9 @@ function StreaksPage() {
   const [contributionType, setContributionType] = useState("");
   const [content, setContent] = useState("");
   const [destination, setDestination] = useState("network");
+  const [captureMode, setCaptureMode] = useState<CaptureMode>("text");
+  const [attachments, setAttachments] = useState<StreakAttachment[]>([]);
+  const [isRecordingPlaceholder, setIsRecordingPlaceholder] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isCapturing, setIsCapturing] = useState(false);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
@@ -124,6 +136,7 @@ function StreaksPage() {
   const partnerViewerRef = useRef<HTMLElement | null>(null);
   const closePartnerViewerRef = useRef<HTMLButtonElement | null>(null);
   const momentumFormRef = useRef<HTMLFormElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadSnapshot = async (signal?: AbortSignal) => {
     const response = await fetch("/api/user/streaks", {
@@ -257,12 +270,25 @@ function StreaksPage() {
 
   const captureMomentum = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!snapshot || !contributionType || !content.trim()) return;
+    if (
+      !snapshot || !contributionType ||
+      (captureMode === "text" && !content.trim())
+    ) return;
 
     setIsCapturing(true);
     setError("");
     setNotice("");
     try {
+      const captureContent = captureMode === "text"
+        ? content.trim()
+        : `[Captured ${captureMode} artifact]`;
+      const attachmentCount = attachments.length +
+        (isRecordingPlaceholder ? 1 : 0);
+      const contentWithAttachments = attachmentCount > 0
+        ? `${captureContent} + ${attachmentCount} attachment${
+          attachmentCount === 1 ? "" : "s"
+        }`
+        : captureContent;
       const response = await fetch("/api/user/streaks", {
         method: "POST",
         credentials: "same-origin",
@@ -270,7 +296,7 @@ function StreaksPage() {
         body: JSON.stringify({
           action: "capture_momentum",
           type: contributionType,
-          content: content.trim(),
+          content: contentWithAttachments,
           destination,
           enabledStreakTypes: snapshot.streak_preferences,
           skipAI: true,
@@ -288,6 +314,9 @@ function StreaksPage() {
       }
       await loadSnapshot();
       setContent("");
+      setAttachments([]);
+      setCaptureMode("text");
+      setIsRecordingPlaceholder(false);
       if (destination.startsWith("partner:")) {
         setDestination("network");
         setParallelPartner(null);
@@ -301,6 +330,32 @@ function StreaksPage() {
       );
     } finally {
       setIsCapturing(false);
+    }
+  };
+
+  const addAttachment = (type: AttachmentType, name: string) => {
+    setAttachments((current) => [
+      { id: crypto.randomUUID(), type, name },
+      ...current,
+    ]);
+  };
+
+  const handleSelectFiles = (files: FileList | null) => {
+    if (!files) return;
+    const added = Array.from(files, (file) => ({
+      id: crypto.randomUUID(),
+      type: "file" as const,
+      name: file.name,
+    }));
+    setAttachments((current) => [...added, ...current]);
+  };
+
+  const toggleVoicePlaceholder = () => {
+    if (isRecordingPlaceholder) {
+      setIsRecordingPlaceholder(false);
+      addAttachment("voice", "Recorded voice note (placeholder)");
+    } else {
+      setIsRecordingPlaceholder(true);
     }
   };
 
@@ -673,6 +728,10 @@ function StreaksPage() {
                 <p className="mt-2 text-sm text-[var(--muse-muted)]">
                   Choose a streakable action and describe what you completed.
                 </p>
+                <p className="mt-2 text-xs text-[var(--muse-muted)]">
+                  File, voice, and camera options are placeholders: files are
+                  not uploaded and media is not recorded.
+                </p>
 
                 <label
                   htmlFor="contribution-type"
@@ -698,25 +757,166 @@ function StreaksPage() {
                   )}
                 </select>
 
-                <label
-                  htmlFor="momentum-content"
-                  className="mt-5 block text-xs font-bold uppercase tracking-widest text-[var(--muse-muted)]"
+                <div
+                  role="group"
+                  aria-label="Capture mode"
+                  className="mt-5 flex flex-wrap gap-2"
                 >
-                  What did you do?
-                </label>
-                <textarea
-                  id="momentum-content"
-                  required
-                  maxLength={4000}
-                  rows={4}
-                  value={content}
-                  onChange={(event) => setContent(event.currentTarget.value)}
-                  disabled={isCapturing}
-                  placeholder={parallelPartner
-                    ? `Write a response for ${parallelPartner.partner_name}.`
-                    : "Describe the work or insight you want to remember."}
-                  className="mt-2 w-full resize-y rounded-xl border border-[var(--muse-border)] bg-[var(--muse-bg)] px-4 py-3 text-sm outline-none focus:border-canvas-primary disabled:opacity-60"
-                />
+                  {([
+                    ["text", "Text"],
+                    ["voice", "Voice"],
+                    ["camera", "Camera"],
+                  ] as const).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={captureMode === mode}
+                      disabled={isCapturing}
+                      onClick={() => setCaptureMode(mode)}
+                      className={`rounded-full border px-4 py-2 text-xs font-bold ${
+                        captureMode === mode
+                          ? "border-[var(--muse-text)] bg-[var(--muse-text)] text-[var(--muse-bg)]"
+                          : "border-[var(--muse-border)] text-[var(--muse-muted)]"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {captureMode === "text" ? (
+                  <>
+                    <label
+                      htmlFor="momentum-content"
+                      className="mt-5 block text-xs font-bold uppercase tracking-widest text-[var(--muse-muted)]"
+                    >
+                      What did you do?
+                    </label>
+                    <textarea
+                      id="momentum-content"
+                      required
+                      maxLength={4000}
+                      rows={4}
+                      value={content}
+                      onChange={(event) => setContent(event.currentTarget.value)}
+                      disabled={isCapturing}
+                      placeholder={parallelPartner
+                        ? `Write a response for ${parallelPartner.partner_name}.`
+                        : "Describe the work or insight you want to remember."}
+                      className="mt-2 w-full resize-y rounded-xl border border-[var(--muse-border)] bg-[var(--muse-bg)] px-4 py-3 text-sm outline-none focus:border-canvas-primary disabled:opacity-60"
+                    />
+                  </>
+                  ) : captureMode === "voice" ? (
+                    <div className="mt-5 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-[var(--muse-border)] p-6 text-center">
+                      <Mic aria-hidden="true" size={24} />
+                      <p className="text-sm font-semibold">
+                        Voice capture placeholder
+                      </p>
+                      <p className="text-xs text-[var(--muse-muted)]">
+                        This does not access your microphone or create a
+                        recording.
+                      </p>
+                      <button
+                        type="button"
+                        aria-pressed={isRecordingPlaceholder}
+                        disabled={isCapturing}
+                        onClick={toggleVoicePlaceholder}
+                        className="rounded-full border border-[var(--muse-border)] px-4 py-2 text-xs font-bold"
+                      >
+                        {isRecordingPlaceholder
+                          ? "Stop placeholder"
+                          : "Add voice-note placeholder"}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-5 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-[var(--muse-border)] p-6 text-center">
+                      <Camera aria-hidden="true" size={24} />
+                      <p className="text-sm font-semibold">
+                        Camera viewfinder placeholder
+                      </p>
+                      <p className="text-xs text-[var(--muse-muted)]">
+                        This does not access your camera or save a photo/video.
+                      </p>
+                      <button
+                        type="button"
+                        disabled={isCapturing}
+                        onClick={() =>
+                          addAttachment("photo", "Captured photo (placeholder)")}
+                        className="rounded-full border border-[var(--muse-border)] px-4 py-2 text-xs font-bold"
+                      >
+                        Add photo placeholder
+                      </button>
+                    </div>
+                  )}
+
+                <div className="mt-5">
+                  <span className="block text-xs font-bold uppercase tracking-widest text-[var(--muse-muted)]">
+                    Attachments
+                  </span>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={isCapturing}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center gap-2 rounded-xl border border-[var(--muse-border)] px-3 py-2 text-xs"
+                    >
+                      <Plus aria-hidden="true" size={14} /> Attach file
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isCapturing}
+                      onClick={() =>
+                        addAttachment("photo", "Captured photo (placeholder)")}
+                      className="inline-flex items-center gap-2 rounded-xl border border-[var(--muse-border)] px-3 py-2 text-xs"
+                    >
+                      <Camera aria-hidden="true" size={14} /> Photo
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isCapturing}
+                      onClick={() =>
+                        addAttachment("video", "Captured video (placeholder)")}
+                      className="inline-flex items-center gap-2 rounded-xl border border-[var(--muse-border)] px-3 py-2 text-xs"
+                    >
+                      <Video aria-hidden="true" size={14} /> Video
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={isRecordingPlaceholder}
+                      disabled={isCapturing}
+                      onClick={toggleVoicePlaceholder}
+                      className="inline-flex items-center gap-2 rounded-xl border border-[var(--muse-border)] px-3 py-2 text-xs"
+                    >
+                      <Mic aria-hidden="true" size={14} />{" "}
+                      {isRecordingPlaceholder ? "Stop voice" : "Voice"}
+                    </button>
+                  </div>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    className="hidden"
+                    onChange={(event) => {
+                      handleSelectFiles(event.currentTarget.files);
+                      event.currentTarget.value = "";
+                    }}
+                  />
+                  {attachments.length > 0 && (
+                    <ul
+                      aria-label="Selected attachment placeholders"
+                      className="mt-3 flex flex-wrap gap-2"
+                    >
+                      {attachments.map((attachment) => (
+                        <li
+                          key={attachment.id}
+                          className="rounded-full border border-[var(--muse-border)] px-3 py-2 text-xs text-[var(--muse-muted)]"
+                        >
+                          {attachment.type}: {attachment.name}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
 
                 <label
                   htmlFor="momentum-destination"
@@ -750,7 +950,8 @@ function StreaksPage() {
 
                 <button
                   type="submit"
-                  disabled={isCapturing || !content.trim() ||
+                  disabled={isCapturing ||
+                    (captureMode === "text" && !content.trim()) ||
                     snapshot.streak_preferences.length === 0}
                   className="mt-6 w-full rounded-full bg-[var(--muse-text)] px-5 py-3 text-xs font-bold uppercase tracking-widest text-[var(--muse-bg)] disabled:opacity-50"
                 >
