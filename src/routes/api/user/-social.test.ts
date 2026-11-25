@@ -113,6 +113,46 @@ describe("social API", () => {
       "partner-1",
       "user-1",
     );
+    expect(queryDB).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining("i.shared_with_user_id = $2"),
+      "partner-1",
+      "user-1",
+    );
+  });
+
+  it("allows an accepted recipient to react to a partner-only spark", async () => {
+    vi.mocked(queryDB).mockResolvedValue([{ id: "item-1" }]);
+
+    const response = await postSocialResponse(
+      new Request("https://muse.test/api/user/social", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "react",
+          itemId: "item-1",
+          emoji: "🔥",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(queryDB).toHaveBeenCalledWith(
+      expect.stringContaining("i.shared_with_user_id = $2"),
+      "item-1",
+      "user-1",
+    );
+    expect(queryDB).toHaveBeenCalledWith(
+      expect.stringContaining("e.status = 'accepted'"),
+      "item-1",
+      "user-1",
+    );
+    expect(executeDB).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO spark_reactions"),
+      "item-1",
+      "user-1",
+      "🔥",
+    );
   });
 
   it("accepts an inbound streak request for the current user", async () => {

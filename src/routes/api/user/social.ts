@@ -23,7 +23,23 @@ async function canAccessItem(userId: string, itemId: string): Promise<boolean> {
      LEFT JOIN rooms r ON r.id = i.room_id
      LEFT JOIN room_collaborators rc ON rc.room_id = r.id
      WHERE i.id = $1
-       AND (i.is_public = true OR i.user_id = $2 OR rc.user_id = $2)`,
+       AND (
+         i.is_public = true
+         OR i.user_id = $2
+         OR rc.user_id = $2
+         OR (
+           i.shared_with_user_id = $2
+           AND EXISTS (
+             SELECT 1
+             FROM entanglements e
+             WHERE e.status = 'accepted'
+               AND (
+                 (e.requester_id = i.user_id AND e.addressee_id = $2)
+                 OR (e.requester_id = $2 AND e.addressee_id = i.user_id)
+               )
+           )
+         )
+       )`,
     itemId,
     userId,
   );
@@ -100,7 +116,8 @@ export async function getSocialResponse(request: Request): Promise<Response> {
                  FROM spark_reactions sr
                  WHERE sr.item_id = i.id AND sr.user_id = $2) AS my_reaction
          FROM items i
-         WHERE i.user_id = $1 AND i.is_public = true
+         WHERE i.user_id = $1
+           AND (i.is_public = true OR i.shared_with_user_id = $2)
          ORDER BY i.created_at DESC
          LIMIT 10`,
         partnerId,

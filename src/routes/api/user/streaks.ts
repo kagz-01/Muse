@@ -214,13 +214,42 @@ async function createDestinationItem(
     return;
   }
 
-  if (destination === "network" || destination.startsWith("partner:")) {
-    const title = destination.startsWith("partner:")
-      ? `[Parallel Spark] ${content}`
-      : content;
+  if (destination.startsWith("partner:")) {
+    const partnerId = destination.slice("partner:".length);
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+        .test(partnerId)
+    ) {
+      throw new StreakOperationError("Invalid partner ID", 400);
+    }
+    const acceptedPartner = await client.query(
+      `SELECT id
+       FROM entanglements
+       WHERE status = 'accepted'
+         AND ((requester_id = $1 AND addressee_id = $2)
+           OR (requester_id = $2 AND addressee_id = $1))
+       LIMIT 1
+       FOR SHARE`,
+      [userId, partnerId],
+    );
+    if (!acceptedPartner.rows[0]) {
+      throw new StreakOperationError(
+        "An accepted streak partnership is required",
+        403,
+      );
+    }
+    await client.query(
+      `INSERT INTO items (user_id, title, is_public, shared_with_user_id)
+       VALUES ($1, $2, false, $3)`,
+      [userId, `[Parallel Spark] ${content}`, partnerId],
+    );
+    return;
+  }
+
+  if (destination === "network") {
     await client.query(
       "INSERT INTO items (user_id, title) VALUES ($1, $2)",
-      [userId, title],
+      [userId, content],
     );
     return;
   }

@@ -140,6 +140,104 @@ describe("streak API", () => {
     );
   });
 
+  it("shares parallel sparks only with an accepted partner", async () => {
+    const partnerId = "00000000-0000-4000-8000-000000000001";
+    transactionQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM entanglements")) {
+        return { rows: [{ id: "entanglement-1" }] };
+      }
+      if (sql.includes("SELECT current_streak")) {
+        return {
+          rows: [{
+            current_streak: 4,
+            longest_streak: 8,
+            total_journal_days: 15,
+            last_entry_date: new Date().toDateString(),
+            milestones_unlocked: [7],
+          }],
+        };
+      }
+      if (sql.includes("INSERT INTO streak_events")) {
+        return { rows: [{ id: "event-1" }] };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+
+    const response = await postStreakResponse(requestWith({
+      action: "capture_momentum",
+      type: "room",
+      content: "A private reply",
+      destination: `partner:${partnerId}`,
+      enabledStreakTypes: ["room"],
+      skipAI: true,
+    }));
+
+    expect(response.status).toBe(200);
+    expect(transactionQuery).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO items"),
+      ["user-1", "[Parallel Spark] A private reply", partnerId],
+    );
+    expect(transactionQuery).toHaveBeenCalledWith(
+      expect.stringContaining("FROM entanglements"),
+      ["user-1", partnerId],
+    );
+  });
+
+  it("rejects parallel sparks to users without an accepted partnership", async () => {
+    const partnerId = "00000000-0000-4000-8000-000000000002";
+    transactionQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM entanglements")) return { rows: [] };
+      if (sql.includes("SELECT current_streak")) {
+        return {
+          rows: [{
+            current_streak: 4,
+            longest_streak: 8,
+            total_journal_days: 15,
+            last_entry_date: new Date().toDateString(),
+            milestones_unlocked: [7],
+          }],
+        };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+
+    const response = await postStreakResponse(requestWith({
+      action: "capture_momentum",
+      type: "room",
+      content: "A private reply",
+      destination: `partner:${partnerId}`,
+      enabledStreakTypes: ["room"],
+      skipAI: true,
+    }));
+
+    expect(response.status).toBe(403);
+    expect(transactionQuery).not.toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO items"),
+      expect.any(Array),
+    );
+  });
+
+  it("rejects malformed partner identifiers before querying the partnership", async () => {
+    const response = await postStreakResponse(requestWith({
+      action: "capture_momentum",
+      type: "room",
+      content: "A private reply",
+      destination: "partner:not-a-uuid",
+      enabledStreakTypes: ["room"],
+      skipAI: true,
+    }));
+
+    expect(response.status).toBe(400);
+    expect(transactionQuery).not.toHaveBeenCalledWith(
+      expect.stringContaining("FROM entanglements"),
+      expect.any(Array),
+    );
+    expect(transactionQuery).not.toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO items"),
+      expect.any(Array),
+    );
+  });
+
   it("normalizes and stores streakable-action preferences", async () => {
     const response = await postStreakResponse(requestWith({
       action: "set_streak_preferences",

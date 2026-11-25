@@ -119,6 +119,7 @@ CREATE TABLE IF NOT EXISTS items (
     source_url TEXT DEFAULT '',
     note TEXT,
     is_public BOOLEAN DEFAULT false,
+    shared_with_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
     stored_content TEXT,
     local_media_path TEXT,
     data_provenance JSONB DEFAULT '{"platform": "Web", "integrityHash": ""}'::jsonb,

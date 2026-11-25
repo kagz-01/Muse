@@ -109,6 +109,9 @@ function StreaksPage() {
   const [respondingRequestId, setRespondingRequestId] = useState<string | null>(
     null,
   );
+  const [parallelPartner, setParallelPartner] = useState<
+    StreakCirclePartner | null
+  >(null);
   const [selectedPartner, setSelectedPartner] = useState<
     StreakCirclePartner | null
   >(null);
@@ -120,6 +123,7 @@ function StreaksPage() {
   const [comment, setComment] = useState("");
   const partnerViewerRef = useRef<HTMLElement | null>(null);
   const closePartnerViewerRef = useRef<HTMLButtonElement | null>(null);
+  const momentumFormRef = useRef<HTMLFormElement | null>(null);
 
   const loadSnapshot = async (signal?: AbortSignal) => {
     const response = await fetch("/api/user/streaks", {
@@ -242,6 +246,15 @@ function StreaksPage() {
     return () => globalThis.removeEventListener("keydown", handleKeyDown);
   }, [selectedPartner]);
 
+  useEffect(() => {
+    if (parallelPartner) {
+      momentumFormRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }
+  }, [parallelPartner]);
+
   const captureMomentum = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!snapshot || !contributionType || !content.trim()) return;
@@ -275,6 +288,10 @@ function StreaksPage() {
       }
       await loadSnapshot();
       setContent("");
+      if (destination.startsWith("partner:")) {
+        setDestination("network");
+        setParallelPartner(null);
+      }
       setNotice(result.summary || "Momentum captured.");
     } catch (captureError) {
       setError(
@@ -472,6 +489,18 @@ function StreaksPage() {
     }
   };
 
+  const startParallelSpark = () => {
+    if (!selectedPartner) return;
+    setParallelPartner(selectedPartner);
+    setDestination(`partner:${selectedPartner.partner_id}`);
+    setSocialView("momentum");
+    setContent("");
+    setNotice(
+      `Write a parallel spark to share only with ${selectedPartner.partner_name}.`,
+    );
+    setSelectedPartner(null);
+  };
+
   const reactToSpark = async (emoji: string) => {
     const spark = partnerSparks[sparkIndex];
     if (!spark || isSendingSparkAction) return;
@@ -636,6 +665,7 @@ function StreaksPage() {
               className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
             >
               <form
+                ref={momentumFormRef}
                 onSubmit={captureMomentum}
                 className="h-fit rounded-3xl border border-[var(--muse-border)] bg-[var(--muse-surface)] p-6"
               >
@@ -682,7 +712,9 @@ function StreaksPage() {
                   value={content}
                   onChange={(event) => setContent(event.currentTarget.value)}
                   disabled={isCapturing}
-                  placeholder="Describe the work or insight you want to remember."
+                  placeholder={parallelPartner
+                    ? `Write a response for ${parallelPartner.partner_name}.`
+                    : "Describe the work or insight you want to remember."}
                   className="mt-2 w-full resize-y rounded-xl border border-[var(--muse-border)] bg-[var(--muse-bg)] px-4 py-3 text-sm outline-none focus:border-canvas-primary disabled:opacity-60"
                 />
 
@@ -695,12 +727,25 @@ function StreaksPage() {
                 <select
                   id="momentum-destination"
                   value={destination}
-                  onChange={(event) => setDestination(event.currentTarget.value)}
+                  onChange={(event) => {
+                    const nextDestination = event.currentTarget.value;
+                    setDestination(nextDestination);
+                    setError("");
+                    setNotice("");
+                    if (!nextDestination.startsWith("partner:")) {
+                      setParallelPartner(null);
+                    }
+                  }}
                   disabled={isCapturing}
                   className="mt-2 w-full rounded-xl border border-[var(--muse-border)] bg-[var(--muse-bg)] px-4 py-3 text-sm outline-none focus:border-canvas-primary disabled:opacity-60"
                 >
                   <option value="network">Network spark</option>
                   <option value="journal">Private journal spark</option>
+                  {parallelPartner && (
+                    <option value={`partner:${parallelPartner.partner_id}`}>
+                      Share only with {parallelPartner.partner_name}
+                    </option>
+                  )}
                 </select>
 
                 <button
@@ -1163,6 +1208,17 @@ function StreaksPage() {
                           {isSendingSparkAction ? "Sending…" : "Send"}
                         </button>
                       </form>
+                      <p className="mt-5 text-center text-xs text-[var(--muse-muted)]">
+                        A parallel spark is shared only with this accepted
+                        partner.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={startParallelSpark}
+                        className="mt-3 w-full rounded-xl bg-[var(--muse-text)] px-4 py-3 text-xs font-bold uppercase tracking-widest text-[var(--muse-bg)]"
+                      >
+                        Write a parallel spark
+                      </button>
                     </div>
                   </>
                 )}
