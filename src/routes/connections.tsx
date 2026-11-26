@@ -741,7 +741,7 @@ function ConnectionsPage() {
                     <p className="mt-3 text-sm leading-relaxed text-gray-400">{spark.description}</p>
                     <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
                       <span className="text-[9px] font-bold uppercase tracking-[0.25em] text-gray-500">{spark.circleName}</span>
-                      <button type="button" onClick={() => setActiveTab("Network")} className="rounded-full border border-cyan-300/30 bg-cyan-300/10 px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-cyan-200 hover:bg-cyan-300/20">
+                      <button type="button" className="rounded-full border border-cyan-300/30 bg-cyan-300/10 px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-cyan-200">
                         {spark.actionLabel}
                       </button>
                     </div>
