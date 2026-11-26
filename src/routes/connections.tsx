@@ -11,6 +11,9 @@ import {
   Users,
 } from "lucide-react";
 import CommunityCollaboratorCard from "../components/connections/CommunityCollaboratorCard";
+import CommunityRoomCard, {
+  type CommunityRoom,
+} from "../components/connections/CommunityRoomCard";
 import type { CommunityCollaborator } from "../components/connections/types";
 import WisdomMap from "../components/connections/WisdomMap";
 
@@ -47,6 +50,15 @@ type CollaborationSpark = {
   urgency: string;
   actionLabel: string;
 };
+
+const publicDomains: CommunityRoom[] = [{
+  id: "cr1",
+  name: "The Civic Square",
+  description: "Public archive of local policies and their societal impact.",
+  memberCount: 412,
+  coverImage:
+    "https://images.unsplash.com/photo-1540910419892-4a36d2c3266c?auto=format&fit=crop&w=1200&q=80",
+}];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -645,6 +657,23 @@ function ConnectionsPage() {
                   ))}
                 </div>
               ) : <p className="rounded-2xl border border-dashed border-white/10 p-8 text-sm text-gray-500">No public domains are available yet.</p>}
+            </section>
+
+            <section aria-labelledby="public-domains-heading" className="space-y-6 border-t border-white/5 pt-10">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <h2 id="public-domains-heading" className="flex items-center gap-3 text-2xl font-bold">
+                  <Globe size={24} className="text-gray-500" />
+                  Public Domains
+                </h2>
+                <button type="button" className="text-[10px] font-bold uppercase tracking-[0.3em] text-canvas-primary hover:underline">
+                  Explore All
+                </button>
+              </div>
+              <div className="flex gap-6 overflow-x-auto pb-4 scrollbar-hide">
+                {publicDomains.map((room) => (
+                  <CommunityRoomCard key={room.id} room={room} />
+                ))}
+              </div>
             </section>
           </div>
         ) : (
