@@ -1,11 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  Activity,
   Award,
-  CalendarDays,
-  Flame,
-  Layers,
+  Calendar,
   TrendingUp,
+  Users,
   Zap,
 } from "lucide-react";
 
@@ -223,16 +221,9 @@ export default function PublicProfilePage({ userId }: { userId: string }) {
   const maxTagCount = Math.max(1, ...(stats?.topTags.map((tag) => tag.count) ?? []));
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 pb-32 text-white">
+    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 pb-12 text-white">
       <div className="h-32 border-b border-white/10 bg-gradient-to-r from-canvas-primary/20 to-purple-600/20" />
-      <div className="mx-auto max-w-5xl px-5 -mt-16">
-        <a
-          href="/connections"
-          className="mb-5 inline-flex text-xs font-bold uppercase tracking-widest text-white/60 hover:text-white"
-        >
-          ← Connections
-        </a>
-
+      <div className="mx-auto max-w-5xl px-6 -mt-16">
         {loading ? (
           <div role="status" className={`${card} animate-pulse text-center text-white/60`}>
             Loading profile...
@@ -247,7 +238,7 @@ export default function PublicProfilePage({ userId }: { userId: string }) {
         ) : profile ? (
           <>
             <section className={`${card} mb-8 rounded-3xl p-8`}>
-              <div className="flex flex-col items-center gap-8 md:flex-row md:items-start">
+              <div className="flex flex-col items-start gap-8 md:flex-row">
                 <div className="flex flex-col items-center gap-4 text-center">
                   {profile.avatarUrl
                     ? (
@@ -269,20 +260,28 @@ export default function PublicProfilePage({ userId }: { userId: string }) {
                       <p className="mt-3 max-w-sm text-sm text-white/70">{profile.bio}</p>
                     )}
                   </div>
+                  <div className="flex gap-2">
+                    <span className="rounded-full bg-canvas-primary/20 px-3 py-1 text-xs font-semibold text-canvas-primary">
+                      Muse Member
+                    </span>
+                    <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-300">
+                      Community Member
+                    </span>
+                  </div>
                 </div>
 
                 {stats && (
-                  <div className="grid flex-1 grid-cols-2 gap-3 md:grid-cols-3">
-                    <StatBox icon={<Flame size={18} />} label="Current Streak" value={stats.currentStreak} unit="days" />
+                  <div className="grid flex-1 grid-cols-2 gap-4 md:grid-cols-3">
+                    <StatBox icon={<Zap size={18} />} label="Current Streak" value={stats.currentStreak} unit="days" />
                     <StatBox icon={<Award size={18} />} label="Longest Streak" value={stats.longestStreak} unit="days" />
                     <StatBox icon={<TrendingUp size={18} />} label="Public Entries" value={stats.publicEntries} unit="posts" />
                     {stats.communityViews !== null && (
-                      <StatBox icon={<Activity size={18} />} label="Community Views" value={stats.communityViews} unit="views" />
+                      <StatBox icon={<Users size={18} />} label="Community Views" value={stats.communityViews} unit="views" />
                     )}
                     {stats.totalSynthesis !== null && (
                       <StatBox icon={<Zap size={18} />} label="Total Synthesis" value={stats.totalSynthesis} unit="created" />
                     )}
-                    <StatBox icon={<CalendarDays size={18} />} label="Member Since" value={formatDate(profile.joinedAt)} />
+                    <StatBox icon={<Calendar size={18} />} label="Member Since" value={formatDate(profile.joinedAt)} />
                   </div>
                 )}
               </div>
@@ -293,20 +292,23 @@ export default function PublicProfilePage({ userId }: { userId: string }) {
                 <div className="mb-8 grid gap-6 md:grid-cols-2">
                   <section className={card}>
                     <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">
-                      <Zap size={18} className="text-canvas-primary" /> Top Moods
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-canvas-primary/20">
+                        <Zap size={16} className="text-canvas-primary" />
+                      </span>
+                      Top Moods
                     </h2>
                     {stats.topMoods.length === 0
                       ? <p className="text-sm text-white/50">No public mood data yet.</p>
                       : (
                         <div className="space-y-3">
                           {stats.topMoods.map((mood) => (
-                            <div key={mood.name} className="flex items-center justify-between gap-3">
+                            <div key={mood.name} className="flex items-center justify-between">
                               <span className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${moodColors[mood.name] ?? "bg-white/10 text-white/70"}`}>
                                 {mood.name}
                               </span>
                               <div className="flex items-center gap-2">
                                 <div className="h-2 w-32 overflow-hidden rounded-full bg-white/10">
-                                  <div className="h-full rounded-full bg-gradient-to-r from-canvas-primary to-purple-600" style={{ width: `${mood.count / maxMoodCount * 100}%` }} />
+                                  <div className="h-full rounded-full bg-gradient-to-r from-canvas-primary to-purple-600 transition-all" style={{ width: `${mood.count / maxMoodCount * 100}%` }} />
                                 </div>
                                 <span className="w-6 text-right text-xs text-white/60">{mood.count}</span>
                               </div>
@@ -318,7 +320,10 @@ export default function PublicProfilePage({ userId }: { userId: string }) {
 
                   <section className={card}>
                     <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">
-                      <TrendingUp size={18} className="text-emerald-400" /> Top Tags
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-canvas-primary/20">
+                        <TrendingUp size={16} className="text-canvas-primary" />
+                      </span>
+                      Top Tags
                     </h2>
                     {stats.topTags.length === 0
                       ? <p className="text-sm text-white/50">No public tags yet.</p>
@@ -329,7 +334,7 @@ export default function PublicProfilePage({ userId }: { userId: string }) {
                               <span className="text-sm capitalize text-white/80">#{tag.name}</span>
                               <div className="flex items-center gap-2">
                                 <div className="h-2 w-32 overflow-hidden rounded-full bg-white/10">
-                                  <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-500" style={{ width: `${tag.count / maxTagCount * 100}%` }} />
+                                  <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-500 transition-all" style={{ width: `${tag.count / maxTagCount * 100}%` }} />
                                 </div>
                                 <span className="w-6 text-right text-xs text-white/60">{tag.count}</span>
                               </div>
@@ -343,19 +348,25 @@ export default function PublicProfilePage({ userId }: { userId: string }) {
                 {profile.showThreads && (
                   <section className={card}>
                     <h2 className="mb-4 flex items-center gap-2 text-lg font-bold">
-                      <Layers size={18} className="text-amber-400" /> Recent Synthesis
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/20">
+                        <Zap size={16} className="text-amber-400" />
+                      </span>
+                      Recent Synthesis
                     </h2>
                     {stats.recentSynthesis.length === 0
                       ? <p className="text-sm text-white/50">No public synthesis yet.</p>
                       : (
                         <div className="space-y-3">
                           {stats.recentSynthesis.map((thread) => (
-                            <article
+                            <button
+                              type="button"
                               key={thread.id}
-                              className="flex items-start justify-between gap-4 rounded-xl border border-white/10 bg-white/5 p-4"
+                              className="group flex w-full items-start justify-between rounded-xl border border-white/10 bg-white/5 p-4 text-left transition-all hover:border-white/20 hover:bg-white/10"
                             >
                               <div>
-                                <h3 className="font-semibold">{thread.title}</h3>
+                                <h3 className="font-semibold transition-colors group-hover:text-canvas-primary">
+                                  {thread.title}
+                                </h3>
                                 <p className="mt-1 text-xs text-white/50">
                                   {formatDate(thread.createdAt)}
                                 </p>
@@ -364,7 +375,7 @@ export default function PublicProfilePage({ userId }: { userId: string }) {
                                 <p className="text-xs font-semibold text-white/80">{thread.views}</p>
                                 <p className="text-xs text-white/50">views</p>
                               </div>
-                            </article>
+                            </button>
                           ))}
                         </div>
                       )}
@@ -379,7 +390,7 @@ export default function PublicProfilePage({ userId }: { userId: string }) {
           </>
         ) : null}
       </div>
-    </main>
+    </div>
   );
 }
 
