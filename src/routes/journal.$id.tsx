@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ChangeEvent } from "react";
 import {
   Activity,
   Archive,
@@ -8,10 +9,13 @@ import {
   BrainCircuit,
   Cpu,
   Download,
+  ExternalLink,
+  FileText,
   Globe,
   Hash,
   Heart,
   Lock,
+  Paperclip,
   Pin,
   Radar,
   Save,
@@ -21,12 +25,110 @@ import {
   User,
   X,
 } from "lucide-react";
-import type { MuseJournalEntry } from "../server/journal";
-import { readDemoArray, toDemoJournalEntry } from "../utils/demo-storage";
+import { JournalArtifactLinks, type JournalArtifactOption } from "../components/journal/JournalArtifactLinks";
+import { JournalExportModal } from "../components/journal/JournalExportModal";
+import type {
+  JournalAttachment,
+  LinkedJournalArtifact,
+  MuseJournalEntry,
+} from "../server/journal";
+import type { MuseItem } from "../server/items";
+import { readDemoArray, toDemoItem, toDemoJournalEntry, toDemoThread } from "../utils/demo-storage";
 
 export const Route = createFileRoute("/journal/$id")({ component: JournalDetail });
 
 const moods = ["reflective", "grounded", "charged", "anxious", "custom"];
+
+interface JournalRoomOption extends JournalArtifactOption {
+  id: string;
+}
+
+interface JournalContext {
+  rooms: JournalRoomOption[];
+  threads: JournalArtifactOption[];
+  items: MuseItem[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function toJournalRoomOption(value: unknown): JournalRoomOption | null {
+  if (!isRecord(value) || typeof value.id !== "string") return null;
+  const title = typeof value.name === "string"
+    ? value.name
+    : typeof value.title === "string"
+    ? value.title
+    : null;
+  return title ? { id: value.id, title } : null;
+}
+
+async function loadJournalContext(isDemo: boolean): Promise<JournalContext> {
+  if (isDemo) {
+    const rooms = readDemoArray("muse_rooms_v2").flatMap((record) => {
+      const room = toJournalRoomOption(record);
+      return room ? [room] : [];
+    });
+    const threads = readDemoArray("muse_threads_v2").flatMap((record) => {
+      const thread = toDemoThread(record);
+      return thread ? [{ id: thread.id, title: thread.title }] : [];
+    });
+    const items = readDemoArray("muse_items_v2").flatMap((record) => {
+      const item = toDemoItem(record);
+      return item ? [item] : [];
+    });
+    return { rooms, threads, items };
+  }
+
+  const [roomsResponse, threadsResponse, itemsResponse] = await Promise.all([
+    fetch("/api/rooms", { credentials: "same-origin" }),
+    fetch("/api/threads", { credentials: "same-origin" }),
+    fetch("/api/items", { credentials: "same-origin" }),
+  ]);
+  if (
+    roomsResponse.status === 401 ||
+    threadsResponse.status === 401 ||
+    itemsResponse.status === 401
+  ) {
+    globalThis.location.replace("/");
+    throw new Error("Your session has expired.");
+  }
+  for (const [response, label] of [
+    [roomsResponse, "rooms"],
+    [threadsResponse, "threads"],
+    [itemsResponse, "artifacts"],
+  ] as const) {
+    if (!response.ok) {
+      throw new Error(await response.text() || `Unable to load ${label}.`);
+    }
+  }
+  const [roomRecords, threadRecords, itemRecords]: [unknown, unknown, unknown] =
+    await Promise.all([
+      roomsResponse.json(),
+      threadsResponse.json(),
+      itemsResponse.json(),
+    ]);
+  if (
+    !Array.isArray(roomRecords) ||
+    !Array.isArray(threadRecords) ||
+    !Array.isArray(itemRecords)
+  ) {
+    throw new Error("The journal context service returned an invalid response.");
+  }
+  const rooms = roomRecords.flatMap((record) => {
+    const room = toJournalRoomOption(record);
+    return room ? [room] : [];
+  });
+  const threads = threadRecords.flatMap((record) => {
+    const thread = toDemoThread(record);
+    return thread ? [{ id: thread.id, title: thread.title }] : [];
+  });
+  const items = itemRecords.flatMap((record) => {
+    const item = toDemoItem(record);
+    return item ? [item] : [];
+  });
+  return { rooms, threads, items };
+}
 
 function JournalDetail() {
   const { id } = Route.useParams();
@@ -37,6 +139,11 @@ function JournalDetail() {
   const [isPublic, setIsPublic] = useState(false);
   const [isFavorited, setIsFavorited] = useState(false);
   const [isPinned, setIsPinned] = useState(false);
+  const [attachments, setAttachments] = useState<JournalAttachment[]>([]);
+  const [linkedArtifacts, setLinkedArtifacts] = useState<LinkedJournalArtifact[]>([]);
+  const [rooms, setRooms] = useState<JournalRoomOption[]>([]);
+  const [threads, setThreads] = useState<JournalArtifactOption[]>([]);
+  const [items, setItems] = useState<MuseItem[]>([]);
   const [isDemo, setIsDemo] = useState(false);
   const [saved, setSaved] = useState(true);
   const [error, setError] = useState("");
@@ -45,6 +152,12 @@ function JournalDetail() {
   const [aiResponses, setAiResponses] = useState<Record<number, string>>({});
   const [showTagInput, setShowTagInput] = useState(false);
   const [newTagText, setNewTagText] = useState("");
+  const [showUrlInput, setShowUrlInput] = useState(false);
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkLabel, setLinkLabel] = useState("");
+  const [attachmentError, setAttachmentError] = useState("");
+  const [showExportModal, setShowExportModal] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -75,6 +188,13 @@ function JournalDetail() {
           setIsPublic(local.isPublic);
           setIsFavorited(local.isFavorited);
           setIsPinned(local.isPinned);
+          setAttachments(local.attachments);
+          setLinkedArtifacts(local.linkedArtifacts);
+          const context = await loadJournalContext(true);
+          if (!active) return;
+          setRooms(context.rooms);
+          setThreads(context.threads);
+          setItems(context.items);
           return;
         }
         const response = await fetch(`/api/journal/${encodeURIComponent(id)}`, { credentials: "same-origin" });
@@ -89,6 +209,13 @@ function JournalDetail() {
         setIsPublic(remote.isPublic);
         setIsFavorited(remote.isFavorited);
         setIsPinned(remote.isPinned);
+        setAttachments(remote.attachments);
+        setLinkedArtifacts(remote.linkedArtifacts);
+        const context = await loadJournalContext(false);
+        if (!active) return;
+        setRooms(context.rooms);
+        setThreads(context.threads);
+        setItems(context.items);
       } catch (loadError) {
         if (active) setError(loadError instanceof Error ? loadError.message : String(loadError));
       }
@@ -106,7 +233,7 @@ function JournalDetail() {
     return () => {
       if (saveTimer.current) globalThis.clearTimeout(saveTimer.current);
     };
-  }, [body, mood, tags, isPublic, isFavorited, isPinned]);
+  }, [body, mood, tags, isPublic, isFavorited, isPinned, attachments, linkedArtifacts]);
 
   const save = async (notify = true) => {
     if (!entry) return;
@@ -119,6 +246,8 @@ function JournalDetail() {
       isPublic,
       isFavorited,
       isPinned,
+      attachments,
+      linkedArtifacts,
       updatedAt: new Date(),
     };
     try {
@@ -137,6 +266,8 @@ function JournalDetail() {
               isPublic,
               isFavorited,
               isPinned,
+              attachments,
+              linkedArtifacts,
               updatedAt: next.updatedAt instanceof Date
                 ? next.updatedAt.getTime()
                 : Date.now(),
@@ -156,6 +287,8 @@ function JournalDetail() {
             isPublic,
             isFavorited,
             isPinned,
+            attachments,
+            linkedArtifacts,
           }),
         });
         if (!response.ok) throw new Error(await response.text() || "Unable to save journal entry.");
@@ -216,6 +349,86 @@ function JournalDetail() {
     }
   };
 
+  const removeAttachment = (attachmentId: string) => {
+    setAttachments((current) =>
+      current.filter((attachment) => attachment.id !== attachmentId)
+    );
+  };
+
+  const addTag = (rawTag: string) => {
+    const tag = rawTag.trim().replace(/^#/, "");
+    if (!tag) return;
+    const currentTags = tags.split(",").map((item) => item.trim()).filter(Boolean);
+    if (!currentTags.includes(tag)) setTags([...currentTags, tag].join(", "));
+    setNewTagText("");
+    setShowTagInput(false);
+  };
+
+  const removeTag = (tag: string) => {
+    setTags(tags.split(",").map((item) => item.trim()).filter((item) => item && item !== tag).join(", "));
+  };
+
+  const addUrlAttachment = () => {
+    const url = linkUrl.trim();
+    if (!url) return;
+    setAttachments((current) => [
+      ...current,
+      {
+        id: `${Date.now()}-${url}`,
+        type: "link",
+        name: linkLabel.trim() || url,
+        url,
+        createdAt: Date.now(),
+      },
+    ]);
+    setLinkUrl("");
+    setLinkLabel("");
+    setShowUrlInput(false);
+    setAttachmentError("");
+  };
+
+  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    if (file.size > 15_000_000) {
+      setAttachmentError("File is too large. Please use a smaller file.");
+      return;
+    }
+    const type = file.type.startsWith("image/")
+      ? "image"
+      : file.type.startsWith("video/")
+      ? "video"
+      : file.type.startsWith("audio/")
+      ? "audio"
+      : "file";
+    setAttachments((current) => [
+      ...current,
+      {
+        id: `${Date.now()}-${file.name}`,
+        type,
+        name: file.name,
+        url: URL.createObjectURL(file),
+        mimeType: file.type,
+        createdAt: Date.now(),
+      },
+    ]);
+    setAttachmentError("");
+  };
+
+  const floatingContext = useMemo(() => {
+    if (!currentInput.trim()) return [];
+    const words = currentInput.toLowerCase().split(/\s+/).filter((word) =>
+      word.length > 3
+    );
+    if (words.length === 0) return [];
+    return items.filter((item) => {
+      const text = `${item.title} ${item.storedContent || ""}`.toLowerCase();
+      return words.some((word) => text.includes(word));
+    }).slice(0, 3);
+  }, [currentInput, items]);
+
   const commitThought = async () => {
     const thought = currentInput.trim();
     if (!thought || isAiTyping) return;
@@ -232,7 +445,10 @@ function JournalDetail() {
         body: JSON.stringify({
           userName: "Traveler",
           recentText: thought,
-          contextItems: [],
+          contextItems: floatingContext.map((item) => ({
+            title: item.title,
+            note: item.note || item.storedContent,
+          })),
         }),
       });
       if (!response.ok) throw new Error("Socratic request failed.");
@@ -252,6 +468,8 @@ function JournalDetail() {
       setIsAiTyping(false);
     }
   };
+
+  const tagList = tags.split(",").map((tag) => tag.trim()).filter(Boolean);
 
   return (
     <main className="relative flex min-h-screen flex-col overflow-hidden bg-[#0a0a0a] text-white">
@@ -280,7 +498,7 @@ function JournalDetail() {
                 {isPublic ? <Globe size={16} /> : <Lock size={16} />}
               </button>
               <button type="button" onClick={() => void save(true)} aria-label="Save journal entry" className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-gray-600 hover:text-white"><Save size={16} /></button>
-              <button type="button" onClick={() => globalThis.print()} aria-label="Download journal entry" className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-gray-600 hover:text-white"><Download size={16} /></button>
+              <button type="button" onClick={() => setShowExportModal(true)} aria-label="Export journal entry" className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-gray-600 hover:bg-white/5 hover:text-white"><Download size={16} /></button>
               <span className={`text-[9px] font-bold uppercase tracking-widest ${saved ? "text-emerald-500/80" : "text-amber-500/80"}`}>
                 {saved ? "Synced" : "Syncing"}
               </span>
@@ -335,28 +553,102 @@ function JournalDetail() {
                   </div>
                 )}
               </div>
-              <div className="pointer-events-none absolute bottom-0 left-0 w-full bg-gradient-to-t from-[#0a0a0a] via-[#0a0a0a] to-transparent px-6 pb-6 pt-20 md:px-12">
+              <div className="pointer-events-none absolute bottom-20 left-0 w-full bg-gradient-to-t from-[#0a0a0a] via-[#0a0a0a] to-transparent px-6 pb-6 pt-20 md:px-12">
                 <div className="pointer-events-auto flex flex-col rounded-[2rem] border border-white/10 bg-[#111] p-4 shadow-[0_0_50px_rgba(0,0,0,0.5)] focus-within:border-emerald-500/30">
+                {(tagList.length > 0 || attachments.length > 0) && (
+                  <div className="mb-3 flex flex-wrap gap-2">
+                    {tagList.map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        aria-label={`Remove tag ${tag}`}
+                        onClick={() => removeTag(tag)}
+                        className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-gray-200 transition hover:bg-white/10"
+                      >
+                        #{tag}
+                      </button>
+                    ))}
+                    {attachments.map((attachment) => (
+                      <div
+                        key={attachment.id}
+                        className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-gray-200"
+                      >
+                        <span>{attachment.name}</span>
+                        <button
+                          type="button"
+                          aria-label={`Remove attachment ${attachment.name}`}
+                          onClick={() => removeAttachment(attachment.id)}
+                          className="text-gray-400 hover:text-white"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
                   {showTagInput && (
                     <div className="mb-3">
                       <input value={newTagText} onChange={(event) => setNewTagText(event.currentTarget.value)} onKeyDown={(event) => {
                         if (event.key === "Enter") {
                           event.preventDefault();
-                          const tag = newTagText.trim().replace(/^#/, "");
-                          if (tag) setTags((current) => current ? `${current}, ${tag}` : tag);
-                          setNewTagText("");
-                          setShowTagInput(false);
+                        addTag(newTagText);
                         }
                       }} placeholder="Add a tag and press Enter" className="w-full rounded-2xl border border-white/10 bg-[#0b0b0b] px-3 py-2 text-sm text-white outline-none" />
                     </div>
                   )}
+                {showUrlInput && (
+                  <div className="mb-3 grid gap-3 md:grid-cols-[1fr_auto]">
+                    <input
+                      value={linkUrl}
+                      onChange={(event) => setLinkUrl(event.currentTarget.value)}
+                      placeholder="Paste URL to attach"
+                      className="w-full rounded-2xl border border-white/10 bg-[#0b0b0b] px-3 py-2 text-sm text-white outline-none"
+                    />
+                    <input
+                      value={linkLabel}
+                      onChange={(event) => setLinkLabel(event.currentTarget.value)}
+                      placeholder="Optional label"
+                      className="w-full rounded-2xl border border-white/10 bg-[#0b0b0b] px-3 py-2 text-sm text-white outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={addUrlAttachment}
+                      className="rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-white transition hover:bg-white/10"
+                    >
+                      Attach URL
+                    </button>
+                  </div>
+                )}
                   <textarea value={currentInput} onChange={(event) => setCurrentInput(event.currentTarget.value)} onKeyDown={(event) => {
                     if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void commitThought(); }
                   }} placeholder="Type your thought. Press Enter to commit, Shift+Enter for new line..." className="max-h-[200px] min-h-[60px] w-full resize-none bg-transparent px-2 font-serif text-lg leading-relaxed text-white outline-none placeholder:text-gray-600" />
+                <JournalArtifactLinks
+                  artifacts={linkedArtifacts}
+                  rooms={rooms}
+                  threads={threads}
+                  onChange={setLinkedArtifacts}
+                />
+                {attachmentError && (
+                  <p role="alert" className="mt-3 text-sm text-rose-400">
+                    {attachmentError}
+                  </p>
+                )}
                   <div className="mt-2 flex items-center justify-between border-t border-white/5 px-2 pt-2">
-                    <button type="button" onClick={() => setShowTagInput((value) => !value)} className="text-gray-500 hover:text-white"><Hash size={16} /></button>
-                    <button type="button" onClick={() => void commitThought()} disabled={!currentInput.trim() || isAiTyping} className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400 disabled:opacity-30"><ArrowUp size={16} /></button>
+                  <div className="flex items-center gap-3">
+                    <button type="button" aria-label="Add tag" onClick={() => setShowTagInput((value) => !value)} className="text-gray-500 hover:text-white"><Hash size={16} /></button>
+                    <button type="button" aria-label="Attach URL" onClick={() => setShowUrlInput((value) => !value)} className="text-gray-500 hover:text-white"><ExternalLink size={16} /></button>
+                    <button type="button" aria-label="Attach file" onClick={() => fileInputRef.current?.click()} className="text-gray-500 hover:text-white"><Paperclip size={16} /></button>
                   </div>
+                  <button type="button" onClick={() => void commitThought()} disabled={!currentInput.trim() || isAiTyping} aria-label="Commit thought" className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400 disabled:opacity-30"><ArrowUp size={16} /></button>
+                  </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  aria-label="Choose attachment"
+                  className="hidden"
+                  accept="image/*,video/*,audio/*,.pdf,.txt,.doc,.docx"
+                  onChange={handleFileChange}
+                />
                 </div>
               </div>
             </div>
@@ -364,10 +656,38 @@ function JournalDetail() {
             <aside className="hidden w-[350px] shrink-0 space-y-8 border-l border-white/5 bg-[#0a0a0a]/50 p-6 lg:block">
               <div>
                 <h3 className="mb-6 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.3em] text-canvas-primary"><BrainCircuit size={14} /> Floating Context</h3>
-                <div className="flex flex-col items-center justify-center py-12 text-center opacity-50">
-                  <Radar size={32} className="mb-4 animate-[spin_10s_linear_infinite] text-gray-600" />
-                  <p className="font-serif text-xs italic text-gray-500">Awaiting semantic resonance...<br />Start typing to surface connections.</p>
-                </div>
+                {floatingContext.length > 0
+                  ? (
+                    <div className="space-y-4">
+                      <p className="mb-4 text-[10px] font-bold uppercase tracking-widest text-gray-500">
+                        Resonating with your input:
+                      </p>
+                      {floatingContext.map((item) => (
+                        <article
+                          key={item.id}
+                          className="animate-in slide-in-from-right-4 rounded-2xl border border-white/5 bg-white/[0.02] p-4 transition-all hover:border-canvas-primary/30"
+                        >
+                          <div className="mb-2 flex items-center gap-2 text-gray-500">
+                            <FileText size={12} />
+                            <span className="text-[9px] font-bold uppercase tracking-widest">
+                              {rooms.find((room) => room.id === item.roomId)?.title || "Artifact"}
+                            </span>
+                          </div>
+                          <p className="line-clamp-2 font-serif text-sm text-gray-300">
+                            {item.title}
+                          </p>
+                        </article>
+                      ))}
+                    </div>
+                  )
+                  : (
+                    <div className="flex flex-col items-center justify-center py-12 text-center opacity-50">
+                      <Radar size={32} className="mb-4 animate-[spin_10s_linear_infinite] text-gray-600" />
+                      <p className="font-serif text-xs italic text-gray-500">
+                        Awaiting semantic resonance...<br />Start typing to surface connections.
+                      </p>
+                    </div>
+                  )}
               </div>
               <div className="border-t border-white/5 pt-8">
                 <h3 className="mb-6 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.3em] text-gray-500"><Activity size={14} /> Session Telemetry</h3>
@@ -393,6 +713,17 @@ function JournalDetail() {
             </aside>
           </main>
         </>
+      )}
+      {showExportModal && entry && (
+        <JournalExportModal
+          entry={{
+            ...entry,
+            rawThought: body,
+            tags: tagList,
+            isPublic,
+          }}
+          onClose={() => setShowExportModal(false)}
+        />
       )}
     </main>
   );

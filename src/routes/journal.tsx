@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Archive,
@@ -19,7 +19,7 @@ import {
 import type { MuseJournalEntry } from "../server/journal";
 import { readDemoArray, toDemoJournalEntry } from "../utils/demo-storage";
 
-export const Route = createFileRoute("/journal")({ component: JournalPage });
+export const Route = createFileRoute("/journal")({ component: JournalRoute });
 
 const moods = ["reflective", "grounded", "charged", "anxious", "custom"];
 
@@ -30,6 +30,11 @@ const moodStyles: Record<string, { label: string; hex: string }> = {
   anxious: { label: "Anxious", hex: "#f43f5e" },
   custom: { label: "Custom", hex: "#6b7280" },
 };
+
+function JournalRoute() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  return pathname.startsWith("/journal/") ? <Outlet /> : <JournalPage />;
+}
 
 function demoEntryRecord(entry: MuseJournalEntry) {
   return {

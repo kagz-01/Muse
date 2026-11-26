@@ -1,5 +1,9 @@
 import type { MuseItem } from "../server/items";
-import type { MuseJournalEntry } from "../server/journal";
+import type {
+  JournalAttachment,
+  LinkedJournalArtifact,
+  MuseJournalEntry,
+} from "../server/journal";
 import type { MuseThread } from "../server/threads";
 import { getDemoArraySeed } from "./demo-seeds";
 
@@ -121,6 +125,51 @@ export function toDemoJournalEntry(
   if (!isRecord(value)) return null;
   const rawThought = asString(value.rawThought, asString(value.body));
   if (typeof value.id !== "string" || !rawThought) return null;
+  const attachments: JournalAttachment[] = Array.isArray(value.attachments)
+    ? value.attachments.flatMap((item) => {
+      if (
+        !isRecord(item) ||
+        typeof item.id !== "string" ||
+        (item.type !== "image" && item.type !== "video" &&
+          item.type !== "audio" && item.type !== "file" &&
+          item.type !== "link") ||
+        typeof item.name !== "string" ||
+        typeof item.url !== "string" ||
+        typeof item.createdAt !== "number" ||
+        !Number.isFinite(item.createdAt)
+      ) {
+        return [];
+      }
+      return [{
+        id: item.id,
+        type: item.type,
+        name: item.name,
+        url: item.url,
+        ...(typeof item.mimeType === "string" ? { mimeType: item.mimeType } : {}),
+        createdAt: item.createdAt,
+      }];
+    })
+    : [];
+  const linkedArtifacts: LinkedJournalArtifact[] = Array.isArray(value.linkedArtifacts)
+    ? value.linkedArtifacts.flatMap((item) => {
+      if (
+        !isRecord(item) ||
+        typeof item.id !== "string" ||
+        (item.type !== "room" && item.type !== "thread") ||
+        typeof item.title !== "string" ||
+        typeof item.linkedAt !== "number" ||
+        !Number.isFinite(item.linkedAt)
+      ) {
+        return [];
+      }
+      return [{
+        id: item.id,
+        type: item.type,
+        title: item.title,
+        linkedAt: item.linkedAt,
+      }];
+    })
+    : [];
   return {
     id: value.id,
     userId,
@@ -133,6 +182,8 @@ export function toDemoJournalEntry(
     isArchived: value.isArchived === true,
     isPublic: value.isPublic === true,
     synthesizedContext: value.synthesizedContext ?? value.synthesis ?? null,
+    attachments,
+    linkedArtifacts,
     createdAt: asDate(value.createdAt),
     updatedAt: asDate(value.updatedAt),
   };
