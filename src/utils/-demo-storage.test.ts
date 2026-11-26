@@ -1,0 +1,62 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { readDemoArray } from "./demo-storage";
+
+describe("readDemoArray", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("initializes Fresh demo records when a demo collection is missing", () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+    });
+
+    for (const key of [
+      "muse_rooms_v2",
+      "muse_items_v2",
+      "muse_threads_v2",
+      "muse_journal_v2",
+    ]) {
+      const entries = readDemoArray(key);
+      expect(entries.length).toBeGreaterThan(0);
+      expect(JSON.parse(values.get(key) ?? "null")).toHaveLength(entries.length);
+    }
+  });
+
+  it("preserves an explicitly stored empty collection", () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => "[]",
+      setItem: vi.fn(),
+    });
+
+    expect(readDemoArray("muse_journal_v2")).toEqual([]);
+  });
+
+  it("keeps the Fresh sample content and synthesis metadata", () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => null,
+      setItem: vi.fn(),
+    });
+
+    const [journal] = readDemoArray("muse_journal_v2");
+    const [thread] = readDemoArray("muse_threads_v2");
+
+    expect(journal).toMatchObject({
+      body: expect.stringContaining("reduce friction without flattening the human layer"),
+      synthesis: {
+        keyInsights: ["Trust is designed", "Attention is a system input"],
+      },
+      linkedArtifacts: expect.arrayContaining([
+        expect.objectContaining({ id: "demo-t1", type: "thread" }),
+      ]),
+    });
+    expect(thread).toMatchObject({
+      customStyling: { auraGradients: ["#6366f1", "#10b981"] },
+      synthesis: {
+        recommendations: ["Link this thread to more ritual-driven reflections"],
+      },
+    });
+  });
+});

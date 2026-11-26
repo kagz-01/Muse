@@ -1,5 +1,6 @@
 import type { MuseJournalEntry } from "../server/journal";
 import type { MuseThread } from "../server/threads";
+import { getDemoArraySeed } from "./demo-seeds";
 
 type StoredRecord = Record<string, unknown>;
 
@@ -9,7 +10,12 @@ function isRecord(value: unknown): value is StoredRecord {
 
 export function readDemoArray(key: string): StoredRecord[] {
   const raw = globalThis.localStorage.getItem(key);
-  if (!raw) return [];
+  if (!raw) {
+    const seed = getDemoArraySeed(key);
+    if (!seed) return [];
+    globalThis.localStorage.setItem(key, JSON.stringify(seed));
+    return seed;
+  }
   const value: unknown = JSON.parse(raw);
   if (!Array.isArray(value) || !value.every(isRecord)) {
     throw new Error(`Saved ${key} data has an invalid format.`);
@@ -88,7 +94,7 @@ export function toDemoJournalEntry(
     isPinned: value.isPinned === true,
     isArchived: value.isArchived === true,
     isPublic: value.isPublic === true,
-    synthesizedContext: value.synthesizedContext ?? null,
+    synthesizedContext: value.synthesizedContext ?? value.synthesis ?? null,
     createdAt: asDate(value.createdAt),
     updatedAt: asDate(value.updatedAt),
   };
