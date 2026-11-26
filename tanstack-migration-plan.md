@@ -73,24 +73,38 @@ and recording any intentional differences or blockers.
 
 - [ ] Compare the authenticated shell, navigation, profile overlay, themes,
   capture modal, notifications, and sync/offline indicators against Fresh.
-- [ ] Integrate or explicitly close the follow/collaboration notification
-  producers and offline write queue gaps.
-- [ ] Verify upload/extraction flows and distinguish real uploads from Fresh
-  controls that are placeholders. Streak media controls are placeholders in
-  both apps; artifact and room-cover uploads have end-to-end verification.
+  Shell, setup banner, bottom navigation, system menu, themes, capture, profile
+  overlay, notifications, and sync badge are ported. Follow/collaboration
+  notification producers and offline write queuing remain open.
+- [ ] Upload/extraction flows are ported; room artifacts, documents, URL
+  ingestion, and cover images have end-to-end browser/isolated-DB verification.
+  Streak media controls remain explicit placeholders as in Fresh.
 
 ### 3. API and server parity
 
 - [ ] **Auth/account:** auth, 2FA, password reset/change, user settings/social,
   deletion, export, session, and demo handlers.
+  Source routes and focused unit coverage exist for login, registration, demo,
+  session, reset/forgot password, 2FA, settings, social, export, deletion,
+  change-password, and logout. Registered PostgreSQL verification remains open.
 - [ ] **Personal data:** rooms, items, journal, threads, annotations, and
   extraction handlers.
+  Room/item/annotation/artifact and journal/thread handlers are ported with
+  unit coverage; isolated database/browser verification exists for key room,
+  item, artifact, and journal/thread flows. Remaining live account coverage is open.
 - [ ] **Artifacts/synthesis:** URL ingest, document upload, parse, artifact
   creation, thread synthesis, and parallel synthesis.
+  Document/URL upload, extraction, parse, artifact creation, and synthesis
+  handlers are ported with focused tests; isolated browser/AI verification exists.
 - [ ] **Social/community:** profile visibility, followers, circles/membership,
   community stream, collaborators, collaborations, and perspectives.
+  The routes are ported and privacy/ranking/circle/collaboration tests pass;
+  live PostgreSQL and full browser verification remain open.
 - [ ] **Services/insights:** AI endpoints, health, greeting/joke, mirror, and
   streak APIs.
+  AI, health, greeting, mirror, joke, and streak routes are present and focused
+  tests cover the core AI, streak, and mirror-adjacent flows. Service,
+  encryption-key, and live database verification remain open.
 - [ ] For every handler, verify HTTP methods/statuses, authorization/privacy,
   validation, demo behavior, DB writes/reads, and useful failure responses;
   route presence and isolated unit tests alone do not sign it off.
