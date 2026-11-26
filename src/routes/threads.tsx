@@ -114,7 +114,10 @@ function ThreadsPage() {
             <div className="max-w-3xl">
               <p className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-[10px] font-bold uppercase tracking-[0.3em] text-canvas-primary"><span className="h-2 w-2 animate-pulse rounded-full bg-canvas-primary" />Synthesis Layer</p>
               <h1 className="mt-7 text-5xl font-bold leading-[1.05] tracking-tight md:text-7xl">Thread Engine</h1>
-              <p className="mt-6 max-w-3xl border-l-2 border-white/10 pl-8 font-serif text-lg italic leading-relaxed text-gray-400 md:text-xl">Where diverse signals from your rooms converge into living documents of Collective Synthesis.</p>
+              <p className="mt-6 max-w-3xl border-l-2 border-white/10 pl-8 font-serif text-lg italic leading-relaxed text-gray-400 md:text-xl">
+                Where diverse signals from your rooms converge into living
+                documents of Collective Synthesis.
+              </p>
             </div>
             <div className="flex shrink-0 flex-col gap-3">
               <a href="/create" className="flex items-center justify-center gap-3 rounded-2xl bg-white px-8 py-5 text-[11px] font-bold uppercase tracking-[0.2em] text-black shadow-xl transition hover:-translate-y-1"><Plus size={18} />New Synthesis</a>

@@ -6,6 +6,10 @@ Migration is still in progress. The authoritative Fresh implementation is retain
 
 Move every Fresh page, API, signal-backed product flow, database operation, and service integration into the root TanStack Start application, then verify parity and remove `fresh/`.
 
+**Migration rule:** preserve Fresh's existing visual language and interaction
+layout. TanStack may replace Preact/signals with React and server-backed data,
+but it must not introduce a new page design or substitute simplified controls.
+
 ## Methodical verification checklist
 
 The generated route comparison currently finds no Fresh-only URL paths. That

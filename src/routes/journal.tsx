@@ -183,14 +183,21 @@ function JournalPage() {
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-violet-400" />
             Contemplation Layer
           </div>
-          <h1 className="mt-7 text-5xl font-bold tracking-tight md:text-7xl">Quiet Your <span className="font-serif italic text-gray-500">Mind.</span></h1>
+          <h1 className="mt-7 text-5xl font-bold tracking-tight md:text-7xl">
+            Quiet Your <span className="font-serif italic text-gray-500">Mental Noise.</span>
+          </h1>
+          <p className="mt-8 max-w-2xl border-l-4 border-violet-500/20 pl-6 font-serif text-lg italic leading-relaxed text-gray-500 md:text-xl">
+            Your Journal is the sanctuary for raw thought. This is where patterns
+            from your collection are tested against your intuition before they
+            become creation.
+          </p>
           <form onSubmit={createEntry} className="mt-10">
             <textarea value={thought} onChange={(event) => setThought(event.currentTarget.value)} required rows={5} placeholder="Begin with the signal..." className="w-full resize-none bg-transparent font-serif text-xl leading-relaxed text-white outline-none placeholder:text-gray-700" />
             <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-white/5 pt-5">
               <select value={mood} onChange={(event) => setMood(event.currentTarget.value)} className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs uppercase tracking-widest text-gray-300">
                 {moods.map((value) => <option key={value} value={value} className="bg-[#111]">{value}</option>)}
               </select>
-              <button type="submit" className="flex items-center gap-2 rounded-full bg-white px-6 py-3 text-xs font-bold uppercase tracking-widest text-black transition hover:-translate-y-0.5"><Plus size={15} />New Entry</button>
+              <button type="submit" className="flex items-center gap-2 rounded-full bg-white px-10 py-5 text-[11px] font-bold uppercase tracking-[0.2em] text-black transition-all hover:-translate-y-1 hover:shadow-[0_0_40px_rgba(255,255,255,0.2)]"><Plus size={18} />New Journal Entry</button>
             </div>
           </form>
         </section>
