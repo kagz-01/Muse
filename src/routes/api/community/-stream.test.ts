@@ -37,6 +37,11 @@ describe("community stream API", () => {
       id: "demo-s1",
       author: { name: "Amara Osei" },
       alignCount: 47,
+      viewCount: 0,
+    });
+    expect(body).toMatchObject({
+      totalCount: 3,
+      totalViews: 0,
     });
     expect(queryDB).not.toHaveBeenCalled();
   });
@@ -58,10 +63,13 @@ describe("community stream API", () => {
       content: "Public thought",
       tags: ["reflection"],
       mood: "reflective",
+      is_synthesis: true,
       is_favorited: true,
       timestamp: new Date("2025-01-08T00:00:00.000Z"),
       author_name: "Muse Member",
       author_avatar: "https://example.test/avatar.png",
+      total_count: "1",
+      week_count: "1",
     }]);
 
     const response = await getCommunityStreamResponse(
@@ -70,17 +78,37 @@ describe("community stream API", () => {
 
     expect(response.status).toBe(200);
     expect(queryDB).toHaveBeenCalledOnce();
-    expect(vi.mocked(queryDB).mock.calls[0]?.[0]).toContain(
-      "u.preferences->'privacySecurity'->>'accountVisibility' = 'public'",
+    const streamQuery = String(vi.mocked(queryDB).mock.calls[0]?.[0]);
+    expect(streamQuery).toMatch(
+      /COALESCE\(\s*u\.preferences->'privacySecurity'->>'accountVisibility',\s*'public'\s*\)\s*=\s*'public'/,
     );
-    expect(vi.mocked(queryDB).mock.calls[0]?.[0]).toContain("e.status = 'accepted'");
+    expect(streamQuery).toContain("e.status = 'accepted'");
+    expect(streamQuery).toContain("j.is_archived = false");
     expect(vi.mocked(queryDB).mock.calls[0]?.[1]).toBe("user-1");
     await expect(response.json()).resolves.toMatchObject({
+      totalCount: 1,
+      weekCount: 1,
+      totalViews: 0,
       stream: [{
         id: "entry-1",
         author: { name: "Muse Member", avatar: "https://example.test/avatar.png" },
+        isSynthesis: true,
         isFavorited: true,
+        viewCount: 0,
       }],
+    });
+  });
+
+  it("reports zero totals for an empty registered-user stream", async () => {
+    const response = await getCommunityStreamResponse(
+      new Request("https://muse.test/api/community/stream"),
+    );
+
+    await expect(response.json()).resolves.toMatchObject({
+      stream: [],
+      totalCount: 0,
+      weekCount: 0,
+      totalViews: 0,
     });
   });
 });

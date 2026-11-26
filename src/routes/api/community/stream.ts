@@ -50,33 +50,76 @@ const DEMO_STREAM = [
   },
 ];
 
+function count(value: number | string | null | undefined): number {
+  const parsed = Number(value ?? 0);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
+}
+
 export async function getCommunityStreamResponse(
   request: Request,
 ): Promise<Response> {
   const userId = await getSessionUser(request);
   if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  if (isDemoUser(userId)) return Response.json({ stream: DEMO_STREAM });
+  if (isDemoUser(userId)) {
+    const stream = DEMO_STREAM.map((entry) => ({
+      ...entry,
+      isSynthesis: false,
+      viewCount: 0,
+    }));
+    const now = Date.now();
+    return Response.json({
+      stream,
+      totalCount: stream.length,
+      weekCount: stream.filter((entry) =>
+        now - new Date(entry.timestamp).getTime() < 7 * 86400000
+      ).length,
+      totalViews: 0,
+    });
+  }
 
   try {
-    const rows = await queryDB(
-      `SELECT j.id, j.raw_thought AS content, j.tags, j.mood, j.is_favorited,
+    const rows = await queryDB<{
+      id: string;
+      content: string;
+      tags: string[] | null;
+      mood: string | null;
+      is_synthesis: boolean;
+      is_favorited: boolean;
+      timestamp: Date | string;
+      author_name: string | null;
+      author_avatar: string | null;
+      total_count: number | string;
+      week_count: number | string;
+    }>(
+      `SELECT j.id, j.raw_thought AS content, j.tags, j.mood,
+              j.synthesized_context IS NOT NULL AS is_synthesis, j.is_favorited,
+              COUNT(*) OVER()::int AS total_count,
+              COUNT(*) FILTER (
+                WHERE j.created_at >= NOW() - INTERVAL '7 days'
+              ) OVER()::int AS week_count,
               j.created_at AS timestamp, u.username AS author_name,
-              u.avatar_url AS author_avatar, u.id AS author_id
+              u.avatar_url AS author_avatar
        FROM journal_entries j
        JOIN users u ON u.id = j.user_id
-       LEFT JOIN entanglements e ON (
-         ((e.requester_id = $1 AND e.addressee_id = j.user_id)
-           OR (e.requester_id = j.user_id AND e.addressee_id = $1))
-         AND e.status = 'accepted'
-       )
        WHERE j.is_public = true
+         AND j.is_archived = false
          AND (
-           u.preferences->'privacySecurity'->>'accountVisibility' = 'public'
+           COALESCE(
+             u.preferences->'privacySecurity'->>'accountVisibility',
+             'public'
+           ) = 'public'
            OR u.id = $1
            OR (
              u.preferences->'privacySecurity'->>'accountVisibility'
                IN ('private', 'connections')
-             AND e.id IS NOT NULL
+             AND EXISTS (
+               SELECT 1 FROM entanglements e
+               WHERE e.status = 'accepted'
+                 AND (
+                   (e.requester_id = $1 AND e.addressee_id = j.user_id)
+                   OR (e.requester_id = j.user_id AND e.addressee_id = $1)
+                 )
+               )
            )
          )
        ORDER BY j.created_at DESC
@@ -99,12 +142,19 @@ export async function getCommunityStreamResponse(
         content: row.content,
         timestamp: createdAt.toISOString(),
         tags: Array.isArray(row.tags) ? row.tags : [],
+        isSynthesis: row.is_synthesis === true,
         alignCount: 0,
         challengeCount: 0,
         isFavorited: row.is_favorited === true,
+        viewCount: 0,
       };
     });
-    return Response.json({ stream });
+    return Response.json({
+      stream,
+      totalCount: count(rows[0]?.total_count),
+      weekCount: count(rows[0]?.week_count),
+      totalViews: 0,
+    });
   } catch (error) {
     console.error("Failed to fetch community stream:", error);
     return Response.json({ error: "Failed to fetch community stream" }, {
