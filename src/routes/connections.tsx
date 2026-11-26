@@ -10,6 +10,8 @@ import {
   Plus,
   Users,
 } from "lucide-react";
+import CommunityCollaboratorCard from "../components/connections/CommunityCollaboratorCard";
+import type { CommunityCollaborator } from "../components/connections/types";
 import WisdomMap from "../components/connections/WisdomMap";
 
 type CommunityTab = "Discover" | "Network" | "Collab";
@@ -34,20 +36,6 @@ type PublicPerspective = {
   tags: string[];
   alignCount: number;
   challengeCount: number;
-};
-
-type CommunityCollaborator = {
-  id: string;
-  name: string;
-  avatar: string;
-  role: string;
-  status: string;
-  bio: string;
-  sharedThemes: string[];
-  intelligenceProfile: string;
-  matchPercentage: number;
-  matchReason: string;
-  aura: string;
 };
 
 type CollaborationSpark = {
@@ -622,25 +610,11 @@ function ConnectionsPage() {
               </div>
               {visibleCollaborators.length > 0 ? (
                 <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-                  {visibleCollaborators.map((person) => (
-                    <article key={person.id} className="group relative overflow-hidden rounded-3xl border border-white/10 bg-[#0d0d0d] p-6 shadow-xl transition hover:border-indigo-400/30">
-                      <div className="flex items-start justify-between gap-4">
-                        {person.avatar ? (
-                          <img src={person.avatar} alt="" className="h-16 w-16 rounded-2xl border border-white/10 object-cover" />
-                        ) : (
-                          <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-500/15 text-xl font-bold text-indigo-200">{person.name.slice(0, 1)}</span>
-                        )}
-                        <span className="rounded-lg border border-purple-400/20 bg-purple-500/10 px-3 py-1.5 text-[9px] font-bold uppercase tracking-wider text-purple-200">{person.matchPercentage}% match</span>
-                      </div>
-                      <p className="mt-5 text-[9px] font-bold uppercase tracking-[0.2em] text-gray-500">{person.intelligenceProfile} · {person.status}</p>
-                      <h3 className="mt-2 text-xl font-bold group-hover:text-indigo-300">{person.name}</h3>
-                      <p className="mt-1 text-xs text-gray-500">{person.role}</p>
-                      <p className="mt-4 line-clamp-3 font-serif text-sm italic leading-relaxed text-gray-400">{person.bio}</p>
-                      {person.matchReason && <p className="mt-4 rounded-xl border border-white/5 bg-white/[0.03] p-3 text-xs text-gray-400"><span className="mb-1 block text-[9px] font-bold uppercase tracking-widest text-gray-500">Potential overlap</span>{person.matchReason}</p>}
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        {person.sharedThemes.map((theme) => <span key={theme} className="rounded-full border border-white/5 bg-white/5 px-3 py-1 text-[9px] uppercase tracking-wider text-gray-400">{theme}</span>)}
-                      </div>
-                    </article>
+                  {visibleCollaborators.map((collaborator) => (
+                    <CommunityCollaboratorCard
+                      key={collaborator.id}
+                      collaborator={collaborator}
+                    />
                   ))}
                 </div>
               ) : (
