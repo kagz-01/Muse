@@ -88,6 +88,7 @@ export default function CreateHub() {
   const [selectedRoomId, setSelectedRoomId] = useState("");
   const [isDemo, setIsDemo] = useState(false);
   const [isLoadingRooms, setIsLoadingRooms] = useState(true);
+  const [demoItemsRevision, setDemoItemsRevision] = useState(0);
   const [showCreateRoom, setShowCreateRoom] = useState(false);
   const [showCreateThread, setShowCreateThread] = useState(false);
   const [seedUrl, setSeedUrl] = useState("");
@@ -161,7 +162,7 @@ export default function CreateHub() {
         (localCounts.get(room.id) ?? 0),
       0,
     );
-  }, [isDemo, rooms]);
+  }, [demoItemsRevision, isDemo, rooms]);
 
   const handleQuickSeed = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -193,6 +194,7 @@ export default function CreateHub() {
           "muse_items_v2",
           JSON.stringify([item, ...readStoredArray("muse_items_v2")]),
         );
+        setDemoItemsRevision((revision) => revision + 1);
       } else {
         const response = await fetch("/api/items", {
           method: "POST",

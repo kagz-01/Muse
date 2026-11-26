@@ -20,6 +20,7 @@
     "bcryptjs": "^3.0.3",
     "cookie": "^1.1.1",
     "dotenv": "^18.0.10",
+    "emoji-picker-element": "1.29.1",
     "lucide-react": "^1.80.0",
     "otplib": "^12.0.1",
     "pg": "^8.23.1",

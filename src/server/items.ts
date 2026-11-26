@@ -14,6 +14,16 @@ export interface MuseItem {
   authorId: string | null;
   authorName?: string;
   authorAvatar?: string;
+  annotations?: MuseItemAnnotation[];
+}
+
+export interface MuseItemAnnotation {
+  id: string;
+  annotation: string;
+  createdAt: string | Date | null;
+  authorId: string;
+  authorName: string;
+  authorAvatar?: string;
 }
 
 export function mapItemRow(row: Record<string, unknown>): MuseItem {

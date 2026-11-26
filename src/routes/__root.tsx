@@ -8,9 +8,11 @@ import {
 
 import appCss from '../styles.css?url'
 import AppShell from '../components/layout/AppShell'
+import NotFoundPage from '../components/landing/NotFoundPage'
 
 export const Route = createRootRoute({
   component: RootLayout,
+  notFoundComponent: NotFoundPage,
   head: () => ({
     meta: [
       {

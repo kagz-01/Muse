@@ -79,6 +79,21 @@ export function toDemoThread(value: unknown): MuseThread | null {
 
 export function toDemoItem(value: unknown): MuseItem | null {
   if (!isRecord(value) || typeof value.id !== "string") return null;
+  const annotations = Array.isArray(value.annotations)
+    ? value.annotations.flatMap((annotation) => {
+      if (!isRecord(annotation) || typeof annotation.id !== "string") return [];
+      const text = asString(annotation.annotation);
+      if (!text) return [];
+      return [{
+        id: annotation.id,
+        annotation: text,
+        createdAt: asDate(annotation.createdAt),
+        authorId: asString(annotation.authorId, "__demo__"),
+        authorName: asString(annotation.authorName, "Demo User"),
+        authorAvatar: asString(annotation.authorAvatar) || undefined,
+      }];
+    })
+    : undefined;
   return {
     id: value.id,
     roomId: typeof value.roomId === "string" ? value.roomId : null,
@@ -95,6 +110,7 @@ export function toDemoItem(value: unknown): MuseItem | null {
     authorId: typeof value.authorId === "string" ? value.authorId : null,
     authorName: asString(value.authorName) || undefined,
     authorAvatar: asString(value.authorAvatar) || undefined,
+    annotations,
   };
 }
 

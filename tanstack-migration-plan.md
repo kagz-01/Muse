@@ -6,17 +6,102 @@ Migration is still in progress. The authoritative Fresh implementation is retain
 
 Move every Fresh page, API, signal-backed product flow, database operation, and service integration into the root TanStack Start application, then verify parity and remove `fresh/`.
 
-## Tasks
+## Methodical verification checklist
 
-- [ ] Inventory every Fresh page, API route, and route alias against TanStack, with a behavior-level parity checklist.
-- [ ] Port and verify shared server modules for journal, items, threads, streaks, profile/settings, community, artifacts, synthesis, and exports.
-- [ ] Port and verify every product page, including dynamic routes, layouts, and compatibility aliases.
-- [ ] Port and verify every API handler, including authentication, authorization, demo behavior, validation, and persistence.
-- [ ] Wire and verify AI engine, uploads, extraction, health, and account flows in the TanStack runtime.
-- [ ] Add focused route, server, and build tests covering migrated flows.
-- [ ] Verify every Fresh page/API has an equivalent and run build, tests, and HTTP behavior checks.
-- [ ] Remove `fresh/` and Deno Fresh runtime files only after parity verification passes.
-- [ ] Verify deployment, README, Docker, environment, and package configuration for the final TanStack-only tree.
+The generated route comparison currently finds no Fresh-only URL paths. That
+means the routes or explicit aliases exist; it does not mean their behavior has
+passed parity review. Work through one numbered batch at a time and only check
+it off after comparing Fresh and TanStack, testing the relevant interactions,
+and recording any intentional differences or blockers.
+
+### 0. Inventory and sign-off rules
+
+- [x] Confirm Fresh page/API URL paths have TanStack routes or explicit aliases.
+- [ ] Keep a behavior-level mapping for each route: methods, auth/privacy,
+  demo-vs-account behavior, persistence, validation, errors, and tests.
+- [ ] Classify each difference as an intentional improvement, a known Fresh
+  defect, or remaining migration work; do not silently substitute behavior.
+
+### 1. Product-page parity
+
+- [ ] **Landing and session:** `/`, `/auth`, `/reset-password`, `/greet/$name`,
+  404, and shared layout. Landing/auth/reset behavior has been compared; the
+  `/greet/$name` route now has a Fresh-compatible title, and unknown routes use
+  the ported Muse 404 state. The session API now returns the same id/name/
+  username/email/demo fields as Fresh. Remaining responsive and browser/runtime
+  sign-off is blocked by the unavailable browser connection.
+- [ ] **Home and creation:** `/dashboard`, `/create`, `/actions`. The main
+  dashboard/Create Hub ports exist; finish visual/interaction comparison.
+  `/actions` is the Create Hub alias. The room-creation form now has Fresh's
+  cover, emoji, mood, tags, custom-theme, and draft controls; browser and
+  registered-account verification remain open.
+- [x] **Rooms:** `/rooms`, `/rooms/$id`, `/rooms/$id/edit`, and the legacy
+  `/dashboard/rooms/$id` redirect. Gallery/workspace/editor controls,
+  uploads, empty/error states, and registered-account persistence were
+  browser-checked against the isolated test database and local AI stub.
+- [ ] **Journal and threads:** `/journal`, `/journal/$id`, `/threads`, and
+  `/threads/$id`. Both route groups now port Fresh's primary gallery/detail
+  behavior: search and filters, mood/visibility states, favorite/pin/archive,
+  create/open/save/delete flows, thread synthesis/artifact tabs, and demo-
+  local/registered branches. Registered PostgreSQL and browser interaction
+  verification remain open.
+- [ ] **Discovery and public/community:** `/discover`, `/journal-community`,
+  `/profile/$userId`. Discovery uses live community and journal data, personalized
+  ranking, and working Read navigation. Community category tabs now rank/filter
+  Trending, Fresh, Popular, and Synthesis entries. Public profiles use live
+  privacy-filtered data and recent-synthesis links rather than Fresh's hardcoded
+  mock stats. Card/browser parity and registered-account database verification
+  remain open; journal view counts are unavailable in the current schema.
+- [ ] **Account and profile:** `/settings`, `/profile`, `/profile/edit`.
+  Settings/profile ports exist and `/profile/edit` redirects to `/settings`;
+  verify remaining interactions and registered-account/database behavior.
+- [ ] **Collaboration and insights:** `/connections`, `/streaks`, `/mirror`,
+  `/ai-analysis`. Connections has partial desktop/mobile checks; verify
+  registered DB behavior. Streak DB verification remains open, and Fresh's
+  misleading “Publish to Network” wording needs a final disposition. Mirror's
+  activity stream is currently empty and its theme source differs from Fresh's
+  active-theme signal. AI analysis is wired to the authenticated server helper;
+  verify configured-service and error behavior.
+
+### 2. Shared components
+
+- [ ] Compare the authenticated shell, navigation, profile overlay, themes,
+  capture modal, notifications, and sync/offline indicators against Fresh.
+- [ ] Integrate or explicitly close the follow/collaboration notification
+  producers and offline write queue gaps.
+- [ ] Verify upload/extraction flows and distinguish real uploads from Fresh
+  controls that are placeholders. Streak media controls are placeholders in
+  both apps; artifact and room-cover uploads have end-to-end verification.
+
+### 3. API and server parity
+
+- [ ] **Auth/account:** auth, 2FA, password reset/change, user settings/social,
+  deletion, export, session, and demo handlers.
+- [ ] **Personal data:** rooms, items, journal, threads, annotations, and
+  extraction handlers.
+- [ ] **Artifacts/synthesis:** URL ingest, document upload, parse, artifact
+  creation, thread synthesis, and parallel synthesis.
+- [ ] **Social/community:** profile visibility, followers, circles/membership,
+  community stream, collaborators, collaborations, and perspectives.
+- [ ] **Services/insights:** AI endpoints, health, greeting/joke, mirror, and
+  streak APIs.
+- [ ] For every handler, verify HTTP methods/statuses, authorization/privacy,
+  validation, demo behavior, DB writes/reads, and useful failure responses;
+  route presence and isolated unit tests alone do not sign it off.
+
+### 4. Integration, release, and cleanup
+
+- [ ] Run registered-account integration tests against an explicitly
+  configured non-production PostgreSQL database; none is configured in the
+  current environment.
+- [ ] Apply and verify the 2FA database migration and server-only encryption
+  key before enabling 2FA in a deployed environment.
+- [ ] Run full tests, build, and HTTP checks; complete browser checks when the
+  browser connection is available.
+- [ ] Confirm no TanStack route imports Fresh/Deno code, then remove `fresh/`
+  and Fresh runtime files only after the parity matrix is signed off.
+- [ ] Verify README, Docker, scripts, deployment, environment, and package
+  configuration describe the TanStack-only app.
 
 ## Current path-level audit
 
@@ -28,9 +113,9 @@ Streak capture now supports private items, private journal entries, accepted-par
 
 - Fresh's landing components and the TanStack landing page share the same primary layout and copy.
 - TanStack `/auth` now renders the existing authentication modal with Fresh's `mode=login|signup` behavior. TanStack `/reset-password` now matches Fresh's invalid-link, password confirmation, visibility toggle, success, and request payload behavior (`email`, `token`, and `newPassword`).
-- The TanStack root now wraps authenticated routes in a React app shell, porting the Fresh header, setup banner, bottom cycle navigation, system menu, theme cycling, accent controls, floating synthesis controls, and three-step capture modal. A profile overlay now includes room highlights, solo mode, community-sharing toggles, settings navigation, and cookie/session logout; the notification panel supports unread/read/dismiss actions and capture notifications, and the sync badge reports offline state and pending legacy queue entries. Follow/collaboration notification producers and TanStack offline write queuing are not yet integrated. Missing demo room, artifact, thread, and journal collections now initialize with Fresh's demo seeds across the dashboard, Create Hub, capture modal, room workspace, and journal/thread views; explicitly empty collections remain empty. Create Hub totals exclude seeded artifacts already represented in Fresh's room counts. End-to-end persistence and remaining page parity still need verification.
+- The TanStack root now wraps authenticated routes in a React app shell, porting the Fresh header, setup banner, bottom cycle navigation, system menu, theme cycling, accent controls, floating synthesis controls, and three-step capture modal. A profile overlay now includes room highlights, solo mode, community-sharing toggles, settings navigation, and cookie/session logout; the notification panel supports unread/read/dismiss actions and capture notifications, and the sync badge reports offline state and pending legacy queue entries. Follow/collaboration notification producers and TanStack offline write queuing are not yet integrated. Missing demo room, artifact, thread, and journal collections now initialize with Fresh's demo seeds across the dashboard, Create Hub, capture modal, room workspace, and journal/thread views; explicitly empty collections remain empty. Create Hub totals exclude seeded artifacts already represented in Fresh's room counts and refresh after a successful demo seed. End-to-end persistence and remaining page parity still need verification.
 - TanStack `/dashboard` now uses a React port of Fresh's `PulseHome` bento dashboard, including its quick journal capture, Fresh-compatible local demo journal persistence, cognitive-weather card, node graph, community pulse strip, and network telemetry. Compare remaining visual/interaction details against Fresh before marking it complete.
-- TanStack `/create` now ports Fresh's Create Hub layout, quick seed, journal start, and room/thread creation dialogs with demo localStorage persistence and authenticated API writes. Newly created demo rooms load in the TanStack room workspace, with local artifact, synthesis, and journal-reflection behavior. Compare remaining visual/interaction details against Fresh before marking these flows complete; full Fresh room-customization fidelity and media-upload parity remain unverified. TanStack `/rooms` now has the Fresh-style gallery, filters, room actions, creation modal, demo storage, and browser-local vault gate; compare remaining details and verify registered-account/database behavior before marking it complete.
+- TanStack `/create` now ports Fresh's Create Hub layout, quick seed, journal start, and room/thread creation dialogs with demo localStorage persistence and authenticated API writes. Newly created demo rooms load in the TanStack room workspace, with local artifact, synthesis, and journal-reflection behavior. The room-creation modal now includes Fresh's local/web cover image selection, emoji picker, room-mood grid, tag chips, custom HSL theme, and autosaved/resumable drafts; the room API persists the cover and custom theme fields. Visual interaction and authenticated PostgreSQL verification remain outstanding. TanStack `/rooms` now has the Fresh-style gallery, filters, room actions, creation modal, demo storage, browser-local vault gate, and Fresh's vertical room-breakdown chart. The room workspace now supports cover images, sharing, public/private toggles, separate item/artifact collections, annotation and deletion, synthesis, and reflection capture; the editor includes Fresh's room settings and demo-local persistence. Demo synthesis includes local room items. Fresh's repeated Collab room list and fabricated "Contemplation Pulse" output are intentionally not copied; TanStack keeps one room list and real synthesis/reflection flows. The pinned-only empty-state correction avoids showing a misleading "No rooms created" message when all rooms are pinned. The older `items` records support annotations, while the separate TanStack `artifacts` records can be deleted but do not share that annotation API. Browser checks verified gallery/workspace/editor interactions at desktop and 375px without horizontal page overflow. Isolated PostgreSQL checks verified registered room/item/annotation and artifact persistence/deletion; document and URL ingestion plus synthesis used a local synthetic AI stub, and local cover-image upload persisted. Temporary rooms and artifacts were removed.
 - TanStack `/settings` now ports Fresh's five tabs, autosave, profile/social-link fields, location and timezone detection, appearance, notification preferences, privacy controls, password change, export, and data management. Partial profile/privacy updates preserve sibling preference fields, and username/email conflicts are reported. TOTP setup now persists an encrypted pending secret, requires a valid code to enable or disable it, and gates password login behind a short-lived, rate-limited challenge. Apply `database/migrations/2026_11_26_add_two_factor_auth.sql` and set the server-only `MUSE_TOTP_ENCRYPTION_KEY` before enabling 2FA. Registered-account database writes and full parity still need integration verification.
 - TanStack `/profile` now ports Fresh's profile overview, achievements, activity, identity details, and settings/logout actions. It loads authenticated API data and merges demo-local rooms, artifacts, threads, and journal entries; verify parity details and registered-account/database behavior before marking it complete. The legacy `/profile/edit` alias now redirects to `/settings`, matching Fresh. TanStack `/profile/$userId` now uses an authenticated API backed by live public journal/thread data rather than Fresh's hardcoded mock statistics. It enforces profile visibility, accepted-connection access, and insight/thread sharing preferences, and excludes private, archived, and vault records. Focused API privacy tests pass; registered PostgreSQL integration and visual parity checks remain outstanding.
 - TanStack `/journal-community` now ports Fresh's Community Feed hero, metrics, category strip, and ranked public-entry cards using the authenticated community stream. The stream excludes archived entries, applies the profile visibility default consistently, avoids duplicate connection joins, and reports total/week counts. Journal view counts are not stored in the current schema, so view totals remain zero; Fresh's Like/Share actions and category buttons are also inert. Ranking tests pass; browser visual verification remains outstanding.
@@ -41,7 +126,7 @@ Matching URL paths do not establish parity for HTTP methods, authorization, pers
 
 TanStack `/api/ai/suggest-emoji` now requires a session and matches Fresh's three-emoji fallback when `GROQ_API_KEY` is absent; when configured, it calls Groq from the server and validates the three-emoji response. TanStack `/api/ai/socratic` now uses the same server-side Groq configuration, passes the user name, recent text, and context items, and surfaces configuration/upstream errors rather than returning a deterministic substitute. Both endpoints share the Groq completion helper; the app deployment configuration exposes the optional secret.
 
-TanStack `/api/synthesis/parse` now matches Fresh's common-domain mock metadata and unknown-URL response shape. TanStack `/api/synthesis/create-artifact` now validates the parsed metadata and room access, then writes to the actual `artifacts` schema (`room_id`, `type`, `source_url`, `unstructured_data`). It requires a room because the current schema does not permit standalone artifacts. The `/create` page now offers link preview, room selection, and artifact saving, while retaining room/journal/thread navigation. Browser verification confirmed preview rendering at 375px and a clear 403 message for demo-mode saves. Fresh's quick-thought seeding and create-room/thread modal behavior still need parity review, and non-demo PostgreSQL artifact creation remains integration-unverified.
+TanStack `/api/synthesis/parse` now matches Fresh's common-domain mock metadata and unknown-URL response shape. TanStack `/api/synthesis/create-artifact` now validates the parsed metadata and room access, then writes to the actual `artifacts` schema (`room_id`, `type`, `source_url`, `unstructured_data`). It requires a room because the current schema does not permit standalone artifacts. The `/create` page now offers link preview, room selection, and artifact saving, while retaining room/journal/thread navigation. Browser verification confirmed preview rendering at 375px and a clear 403 message for demo-mode saves. Quick-thought seeding has been source-reviewed for local-demo and authenticated API paths; live browser interaction and registered PostgreSQL persistence remain unverified. The Create Thread modal now matches Fresh's draft autosave/resume and emoji-enabled fields; demo threads can be created without an anchor room. Registered creation retains an anchor-room requirement because Fresh's API requires `roomId` although its modal omits it. Browser interaction and registered PostgreSQL verification remain open.
 
 TanStack `/api/extract` now also checks Fresh's `twitter:description` and `twitter:image` metadata fallbacks after the existing Open Graph/description tags.
 

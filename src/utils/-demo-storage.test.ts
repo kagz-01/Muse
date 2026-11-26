@@ -77,4 +77,28 @@ describe("readDemoArray", () => {
       },
     });
   });
+
+  it("restores room-item annotations from demo storage", () => {
+    const item = toDemoItem({
+      id: "demo-item-annotation",
+      roomId: "demo-room",
+      title: "A collected signal",
+      annotations: [{
+        id: "demo-annotation-1",
+        annotation: "This connects to the earlier reflection.",
+        createdAt: "2026-11-26T12:00:00.000Z",
+        authorId: "__demo__",
+        authorName: "Demo User",
+      }],
+    });
+
+    expect(item?.annotations).toEqual([{
+      id: "demo-annotation-1",
+      annotation: "This connects to the earlier reflection.",
+      createdAt: "2026-11-26T12:00:00.000Z",
+      authorId: "__demo__",
+      authorName: "Demo User",
+      authorAvatar: undefined,
+    }]);
+  });
 });

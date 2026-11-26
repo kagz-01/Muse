@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as Icons from "lucide-react";
 import { readDemoArray } from "../../utils/demo-storage";
+import EmojiInput from "./EmojiInput";
 
 type Theme = "indigo" | "emerald" | "rose" | "amber" | "cyan" | "slate";
 type RoomSummary = {
@@ -35,35 +36,98 @@ interface RoomDraft {
   themeColor: Theme;
   isPublic: boolean;
   isVault: boolean;
+  coverImage: string;
+  useCustomColor: boolean;
+  customHue: number;
+  customSaturation: number;
+  customLightness: number;
 }
 
-const palettes: { name: Theme; hex: string }[] = [
-  { name: "indigo", hex: "#6366f1" },
-  { name: "emerald", hex: "#10b981" },
-  { name: "rose", hex: "#f43f5e" },
-  { name: "amber", hex: "#f59e0b" },
-  { name: "cyan", hex: "#06b6d4" },
-  { name: "slate", hex: "#64748b" },
+const palettes: { name: Theme; hex: string; label: string }[] = [
+  { name: "indigo", hex: "#6366f1", label: "Indigo" },
+  { name: "emerald", hex: "#10b981", label: "Emerald" },
+  { name: "rose", hex: "#f43f5e", label: "Rose" },
+  { name: "amber", hex: "#f59e0b", label: "Amber" },
+  { name: "cyan", hex: "#06b6d4", label: "Cyan" },
+  { name: "slate", hex: "#64748b", label: "Slate" },
 ];
 
-const categories = ["workspace", "journal", "archive", "brainstorm", "inspiration"];
+const categories = [
+  { value: "workspace", label: "🏢 Workspace" },
+  { value: "journal", label: "📔 Journal" },
+  { value: "archive", label: "🗂️ Archive" },
+  { value: "brainstorm", label: "⚡ Brainstorm" },
+  { value: "inspiration", label: "✨ Inspiration" },
+];
+
 const moods = [
-  "focus",
-  "zen",
-  "chaos",
-  "energetic",
-  "melancholy",
-  "dreamy",
-  "noir",
-  "warm",
-  "electric",
-  "minimal",
-  "cosmic",
-  "storm",
+  { id: "focus", label: "Focus", emoji: "🎯", description: "Deep work, no distractions" },
+  { id: "zen", label: "Zen", emoji: "🧘", description: "Calm, meditative breathing" },
+  { id: "chaos", label: "Chaos", emoji: "🌀", description: "Glitchy, raw creative energy" },
+  { id: "energetic", label: "Energetic", emoji: "⚡", description: "Fast-paced, vibrant pulse" },
+  { id: "melancholy", label: "Melancholy", emoji: "🌧️", description: "Thoughtful, introspective depth" },
+  { id: "dreamy", label: "Dreamy", emoji: "☁️", description: "Soft, floating, ethereal" },
+  { id: "noir", label: "Noir", emoji: "🖤", description: "Dark cinematic mystery" },
+  { id: "warm", label: "Warm", emoji: "🕯️", description: "Cozy, candlelit comfort" },
+  { id: "electric", label: "Electric", emoji: "💜", description: "Neon-lit cyberpunk haze" },
+  { id: "minimal", label: "Minimal", emoji: "◻️", description: "Clean, stripped-back clarity" },
+  { id: "cosmic", label: "Cosmic", emoji: "🌌", description: "Deep space, infinite scale" },
+  { id: "storm", label: "Storm", emoji: "🌩️", description: "Intense, volatile urgency" },
 ];
 
 function isTheme(value: unknown): value is Theme {
   return palettes.some((palette) => palette.name === value);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readRoomDraft(value: unknown): RoomDraft | null {
+  if (!isRecord(value)) return null;
+  const storedTags = value.tags;
+  return {
+    name: typeof value.name === "string" ? value.name : "",
+    description: typeof value.description === "string" ? value.description : "",
+    emoji: typeof value.emoji === "string" ? value.emoji : "",
+    category: typeof value.category === "string" ? value.category : "workspace",
+    size: typeof value.size === "string" ? value.size : "medium",
+    mood: typeof value.mood === "string" ? value.mood : "focus",
+    tags: Array.isArray(storedTags)
+      ? storedTags.filter((tag): tag is string => typeof tag === "string")
+      : typeof storedTags === "string"
+      ? storedTags.split(",").map((tag) => tag.trim()).filter(Boolean)
+      : [],
+    themeColor: isTheme(value.themeColor) ? value.themeColor : "indigo",
+    isPublic: value.isPublic === true,
+    isVault: value.isVault === true,
+    coverImage: typeof value.coverImage === "string" ? value.coverImage : "",
+    useCustomColor: value.useCustomColor === true,
+    customHue: typeof value.customHue === "number" &&
+        Number.isFinite(value.customHue)
+      ? Math.max(0, Math.min(360, value.customHue))
+      : 270,
+    customSaturation: typeof value.customSaturation === "number" &&
+        Number.isFinite(value.customSaturation)
+      ? Math.max(0, Math.min(100, value.customSaturation))
+      : 100,
+    customLightness: typeof value.customLightness === "number" &&
+        Number.isFinite(value.customLightness)
+      ? Math.max(0, Math.min(100, value.customLightness))
+      : 60,
+  };
+}
+
+function hslToHex(hue: number, saturation: number, lightness: number): string {
+  const s = saturation / 100;
+  const l = lightness / 100;
+  const a = s * Math.min(l, 1 - l);
+  const channel = (offset: number) => {
+    const k = (offset + hue / 30) % 12;
+    const color = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+    return Math.round(255 * color).toString(16).padStart(2, "0");
+  };
+  return `#${channel(0)}${channel(8)}${channel(4)}`;
 }
 
 function readRoomList(): unknown[] {
@@ -85,29 +149,36 @@ export default function CreateRoomModal({
   const [category, setCategory] = useState("workspace");
   const [size, setSize] = useState("medium");
   const [mood, setMood] = useState("focus");
-  const [tags, setTags] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagInput, setTagInput] = useState("");
   const [themeColor, setThemeColor] = useState<Theme>("indigo");
+  const [coverImage, setCoverImage] = useState("");
+  const [useCustomColor, setUseCustomColor] = useState(false);
+  const [customHue, setCustomHue] = useState(270);
+  const [customSaturation, setCustomSaturation] = useState(100);
+  const [customLightness, setCustomLightness] = useState(60);
   const [isPublic, setIsPublic] = useState(false);
   const [isVault, setIsVault] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [resumeDraft, setResumeDraft] = useState<RoomDraft | null>(null);
   const [error, setError] = useState("");
   const [isCreating, setIsCreating] = useState(false);
-  const nameRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const persistDraftRef = useRef<() => void>(() => {});
 
   useEffect(() => {
-    nameRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        persistDraftRef.current();
+        onClose();
+      }
     };
     document.addEventListener("keydown", handleKeyDown);
     try {
       const rawDraft = globalThis.localStorage.getItem("muse_room_draft");
       if (rawDraft) {
-        const draft: unknown = JSON.parse(rawDraft);
-        if (typeof draft === "object" && draft !== null) {
-          setResumeDraft(draft as RoomDraft);
-        }
+        const draft = readRoomDraft(JSON.parse(rawDraft));
+        if (draft) setResumeDraft(draft);
       }
     } catch (draftError) {
       console.error("Unable to read the saved room draft.", draftError);
@@ -123,22 +194,66 @@ export default function CreateRoomModal({
     category,
     size,
     mood,
-    tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean),
+    tags,
     themeColor,
     isPublic,
     isVault,
+    coverImage: coverImage.startsWith("http") ? coverImage : "",
+    useCustomColor,
+    customHue,
+    customSaturation,
+    customLightness,
   };
 
-  const saveDraft = () => {
+  const currentColor = useCustomColor
+    ? hslToHex(customHue, customSaturation, customLightness)
+    : palettes.find((palette) => palette.name === themeColor)?.hex ?? "#6366f1";
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+
+  persistDraftRef.current = () => {
+    const currentDraft = draftRef.current;
+    if (!currentDraft.name && !currentDraft.description &&
+      !currentDraft.emoji && currentDraft.tags.length === 0) return;
     try {
-      globalThis.localStorage.setItem("muse_room_draft", JSON.stringify(draft));
-      setResumeDraft(draft);
-      setError("");
+      globalThis.localStorage.setItem(
+        "muse_room_draft",
+        JSON.stringify(currentDraft),
+      );
     } catch (draftError) {
       console.error("Unable to save the room draft.", draftError);
       setError("Unable to save this room draft in this browser.");
     }
   };
+
+  useEffect(() => {
+    if (!name && !description && !emoji && tags.length === 0) return;
+    const timer = globalThis.setTimeout(() => {
+      try {
+        globalThis.localStorage.setItem("muse_room_draft", JSON.stringify(draft));
+      } catch (draftError) {
+        console.error("Unable to save the room draft.", draftError);
+        setError("Unable to save this room draft in this browser.");
+      }
+    }, 400);
+    return () => globalThis.clearTimeout(timer);
+  }, [
+    name,
+    description,
+    emoji,
+    category,
+    size,
+    mood,
+    tags,
+    themeColor,
+    isPublic,
+    isVault,
+    coverImage,
+    useCustomColor,
+    customHue,
+    customSaturation,
+    customLightness,
+  ]);
 
   const applyDraft = () => {
     if (!resumeDraft) return;
@@ -148,11 +263,33 @@ export default function CreateRoomModal({
     setCategory(resumeDraft.category ?? "workspace");
     setSize(resumeDraft.size ?? "medium");
     setMood(resumeDraft.mood ?? "focus");
-    setTags(Array.isArray(resumeDraft.tags) ? resumeDraft.tags.join(", ") : "");
+    setTags(resumeDraft.tags);
     setThemeColor(isTheme(resumeDraft.themeColor) ? resumeDraft.themeColor : "indigo");
     setIsPublic(resumeDraft.isPublic === true);
     setIsVault(resumeDraft.isVault === true);
+    setCoverImage(resumeDraft.coverImage);
+    setUseCustomColor(resumeDraft.useCustomColor);
+    setCustomHue(resumeDraft.customHue);
+    setCustomSaturation(resumeDraft.customSaturation);
+    setCustomLightness(resumeDraft.customLightness);
     setResumeDraft(null);
+  };
+
+  const handleImagePick = (file: File | undefined) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") setCoverImage(reader.result);
+    };
+    reader.onerror = () => setError("Unable to read the selected cover image.");
+    reader.readAsDataURL(file);
+  };
+
+  const addTag = () => {
+    const tag = tagInput.trim();
+    if (!tag) return;
+    setTags((current) => [...current, tag]);
+    setTagInput("");
   };
 
   const create = async () => {
@@ -170,8 +307,10 @@ export default function CreateRoomModal({
       category,
       size,
       mood,
-      tags: draft.tags,
+      tags,
       themeColor,
+      customThemeHex: useCustomColor ? currentColor : null,
+      coverImage,
       isPublic,
       isVault,
       notificationsEnabled,
@@ -234,7 +373,10 @@ export default function CreateRoomModal({
       aria-modal="true"
       aria-label="Create a room"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) {
+          persistDraftRef.current();
+          onClose();
+        }
       }}
     >
       <div className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[2rem] border border-white/10 bg-[#111318] shadow-2xl">
@@ -247,7 +389,14 @@ export default function CreateRoomModal({
               Choose your intent
             </h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close room creation">
+          <button
+            type="button"
+            onClick={() => {
+              persistDraftRef.current();
+              onClose();
+            }}
+            aria-label="Close room creation"
+          >
             <Icons.X size={20} className="text-gray-400 hover:text-white" />
           </button>
         </div>
@@ -284,13 +433,64 @@ export default function CreateRoomModal({
             </div>
           )}
 
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <label htmlFor="room-cover" className="text-xs font-bold uppercase tracking-widest text-gray-400">
+                Cover Image
+              </label>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-gray-500">
+                Local or Web URL
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="group relative flex h-36 w-full items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-white/10 bg-white/[0.02] transition-colors hover:border-white/25"
+            >
+              {coverImage
+                ? <img src={coverImage} alt="Room cover preview" className="absolute inset-0 h-full w-full object-cover" />
+                : (
+                  <span className="flex flex-col items-center gap-2 text-xs font-bold uppercase tracking-widest text-gray-500 transition-colors group-hover:text-gray-300">
+                    <Icons.UploadCloud size={24} />
+                    Upload Local Image
+                  </span>
+                )}
+              {coverImage && (
+                <span className="absolute inset-0 flex items-center justify-center bg-black/60 text-xs font-bold uppercase tracking-widest text-white opacity-0 transition-opacity group-hover:opacity-100">
+                  Upload New
+                </span>
+              )}
+            </button>
+            <input
+              ref={fileRef}
+              id="room-cover"
+              type="file"
+              accept="image/*"
+              onChange={(event) => handleImagePick(event.currentTarget.files?.[0])}
+              className="sr-only"
+            />
+            <input
+              type="url"
+              value={coverImage.startsWith("http") ? coverImage : ""}
+              onChange={(event) => setCoverImage(event.currentTarget.value)}
+              placeholder="Or paste an image URL from the web..."
+              className={inputClass}
+            />
+          </div>
+
           <div className="grid gap-5 sm:grid-cols-2">
             <label className="space-y-2 text-xs font-bold uppercase tracking-widest text-gray-400">
               Room Identity *
-              <input
-                ref={nameRef}
+              <EmojiInput
+                onError={(pickerError) => setError(pickerError.message)}
                 value={name}
-                onChange={(event) => setName(event.currentTarget.value)}
+                onChange={(value) => {
+                  setName(value);
+                  setError("");
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") void create();
+                }}
                 maxLength={255}
                 placeholder="e.g. Digital Ephemera"
                 className={inputClass}
@@ -298,9 +498,10 @@ export default function CreateRoomModal({
             </label>
             <label className="space-y-2 text-xs font-bold uppercase tracking-widest text-gray-400">
               Emoji
-              <input
+              <EmojiInput
+                onError={(pickerError) => setError(pickerError.message)}
                 value={emoji}
-                onChange={(event) => setEmoji(event.currentTarget.value)}
+                onChange={setEmoji}
                 placeholder="🏛️"
                 className={inputClass}
               />
@@ -308,66 +509,200 @@ export default function CreateRoomModal({
           </div>
           <label className="block space-y-2 text-xs font-bold uppercase tracking-widest text-gray-400">
             Description
-            <textarea
-              rows={3}
+            <EmojiInput
+              onError={(pickerError) => setError(pickerError.message)}
               value={description}
-              onChange={(event) => setDescription(event.currentTarget.value)}
+              onChange={setDescription}
               placeholder="What ideas belong in this room?"
-              className={inputClass}
+              multiline
+              rows={3}
+              className={`${inputClass} resize-none`}
             />
           </label>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <label className="space-y-2 text-xs font-bold uppercase tracking-widest text-gray-400">
               Category
               <select value={category} onChange={(event) => setCategory(event.currentTarget.value)} className={inputClass}>
-                {categories.map((option) => <option key={option} value={option}>{option}</option>)}
+                {categories.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </label>
             <label className="space-y-2 text-xs font-bold uppercase tracking-widest text-gray-400">
               Size
               <select value={size} onChange={(event) => setSize(event.currentTarget.value)} className={inputClass}>
-                {["small", "medium", "large"].map((option) => <option key={option} value={option}>{option}</option>)}
-              </select>
-            </label>
-            <label className="space-y-2 text-xs font-bold uppercase tracking-widest text-gray-400">
-              Mood
-              <select value={mood} onChange={(event) => setMood(event.currentTarget.value)} className={inputClass}>
-                {moods.map((option) => <option key={option} value={option}>{option}</option>)}
+                <option value="small">Small — Dense Grid</option>
+                <option value="medium">Medium — Carousel</option>
+                <option value="large">Large — Gallery</option>
               </select>
             </label>
           </div>
-          <label className="block space-y-2 text-xs font-bold uppercase tracking-widest text-gray-400">
-            Tags
-            <input
-              value={tags}
-              onChange={(event) => setTags(event.currentTarget.value)}
-              placeholder="Separate tags with commas"
-              className={inputClass}
-            />
-          </label>
+
           <div>
             <p className="mb-3 text-xs font-bold uppercase tracking-widest text-gray-400">
-              Room Theme
+              Room Mood
             </p>
-            <div className="flex flex-wrap gap-3">
-              {palettes.map((palette) => (
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {moods.map((option) => (
                 <button
-                  key={palette.name}
+                  key={option.id}
                   type="button"
-                  aria-label={`${palette.name} room theme`}
-                  aria-pressed={themeColor === palette.name}
-                  onClick={() => setThemeColor(palette.name)}
-                  className={`flex h-10 w-10 items-center justify-center rounded-full transition-transform hover:scale-110 ${
-                    themeColor === palette.name
-                      ? "ring-2 ring-white ring-offset-2 ring-offset-[#111318]"
-                      : ""
+                  aria-pressed={mood === option.id}
+                  onClick={() => setMood(option.id)}
+                  className={`rounded-xl border p-3 text-left transition-all hover:scale-[1.03] ${
+                    mood === option.id
+                      ? "border-white/30 bg-white/10 shadow-lg shadow-white/5"
+                      : "border-white/10 bg-white/5 hover:border-white/20"
                   }`}
-                  style={{ backgroundColor: palette.hex }}
                 >
-                  {themeColor === palette.name && <Icons.Check size={16} className="text-white" />}
+                  <span className="mb-1 block text-lg">{option.emoji}</span>
+                  <span className={`block text-[11px] font-bold ${mood === option.id ? "text-white" : "text-gray-300"}`}>
+                    {option.label}
+                  </span>
+                  <span className="mt-0.5 block text-[9px] leading-tight text-gray-500">
+                    {option.description}
+                  </span>
                 </button>
               ))}
             </div>
+          </div>
+
+          <div>
+            <label htmlFor="room-tags" className="mb-2 block text-xs font-bold uppercase tracking-widest text-gray-400">
+              Tags
+            </label>
+            <div className="mb-3 flex flex-wrap gap-2">
+              {tags.map((tag, index) => (
+                <button
+                  key={`${tag}-${index}`}
+                  type="button"
+                  onClick={() => setTags((current) => current.filter((_, currentIndex) => currentIndex !== index))}
+                  className="flex items-center gap-1 rounded-full bg-canvas-primary/20 px-3 py-1 text-xs font-bold uppercase tracking-widest text-canvas-primary transition-colors hover:bg-canvas-primary/30"
+                  aria-label={`Remove ${tag} tag`}
+                >
+                  {tag} <Icons.X size={12} />
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <EmojiInput
+                onError={(pickerError) => setError(pickerError.message)}
+                id="room-tags"
+                value={tagInput}
+                onChange={setTagInput}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addTag();
+                  }
+                }}
+                placeholder="Add tag (press Enter)"
+                className={inputClass}
+              />
+              <button
+                type="button"
+                onClick={addTag}
+                className="rounded-2xl bg-white/10 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-white/15"
+              >
+                Add
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-3 flex items-center justify-between">
+              <p className="text-xs font-bold uppercase tracking-widest text-gray-400">
+                Room Theme
+              </p>
+              <div className="inline-flex rounded-full bg-white/5 p-1">
+                <button
+                  type="button"
+                  aria-pressed={!useCustomColor}
+                  onClick={() => setUseCustomColor(false)}
+                  className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${!useCustomColor ? "bg-white/10 text-white" : "text-gray-400 hover:text-white"}`}
+                >
+                  Default
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={useCustomColor}
+                  onClick={() => setUseCustomColor(true)}
+                  className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${useCustomColor ? "bg-white/10 text-white" : "text-gray-400 hover:text-white"}`}
+                >
+                  Customize
+                </button>
+              </div>
+            </div>
+            {!useCustomColor
+              ? (
+                <div className="flex flex-wrap gap-3">
+                  {palettes.map((palette) => (
+                    <button
+                      key={palette.name}
+                      type="button"
+                      aria-label={`${palette.label} room theme`}
+                      aria-pressed={themeColor === palette.name}
+                      onClick={() => setThemeColor(palette.name)}
+                      className={`flex h-10 w-10 items-center justify-center rounded-full shadow-lg transition-transform hover:scale-110 ${
+                        themeColor === palette.name
+                          ? "ring-2 ring-white ring-offset-2 ring-offset-[#111318]"
+                          : ""
+                      }`}
+                      style={{ backgroundColor: palette.hex }}
+                    >
+                      {themeColor === palette.name && <Icons.Check size={16} className="text-white" />}
+                    </button>
+                  ))}
+                </div>
+              )
+              : (
+                <div className="space-y-5 rounded-2xl border border-white/10 bg-white/5 p-5">
+                  <label className="block">
+                    <span className="mb-2 block text-[10px] font-bold uppercase tracking-widest text-gray-400">
+                      Hue
+                    </span>
+                    <input
+                      type="range"
+                      min="0"
+                      max="360"
+                      value={customHue}
+                      onChange={(event) => setCustomHue(Number(event.currentTarget.value))}
+                      className="w-full accent-canvas-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-2 block text-[10px] font-bold uppercase tracking-widest text-gray-400">
+                      Saturation — {customSaturation}%
+                    </span>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={customSaturation}
+                      onChange={(event) => setCustomSaturation(Number(event.currentTarget.value))}
+                      className="w-full accent-canvas-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-2 block text-[10px] font-bold uppercase tracking-widest text-gray-400">
+                      Lightness — {customLightness}%
+                    </span>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={customLightness}
+                      onChange={(event) => setCustomLightness(Number(event.currentTarget.value))}
+                      className="w-full accent-canvas-primary"
+                    />
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <div className="h-16 w-16 rounded-xl border border-white/20 shadow-lg" style={{ backgroundColor: currentColor }} />
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Preview</p>
+                      <p className="mt-1 font-mono text-sm text-gray-300">{currentColor}</p>
+                    </div>
+                  </div>
+                </div>
+              )}
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             {[
@@ -414,8 +749,15 @@ export default function CreateRoomModal({
           </label>
           {error && <p role="alert" className="text-sm text-rose-400">{error}</p>}
           <div className="flex flex-col-reverse gap-3 sm:flex-row">
-            <button type="button" onClick={saveDraft} className="flex-1 rounded-2xl border border-white/10 py-4 text-sm font-bold uppercase tracking-widest text-gray-400 hover:bg-white/5">
-              Save Draft
+            <button
+              type="button"
+              onClick={() => {
+                globalThis.localStorage.removeItem("muse_room_draft");
+                onClose();
+              }}
+              className="flex-1 rounded-2xl border border-white/10 py-4 text-sm font-bold uppercase tracking-widest text-gray-400 hover:bg-white/5"
+            >
+              Cancel
             </button>
             <button
               type="button"

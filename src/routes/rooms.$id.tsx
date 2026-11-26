@@ -1,14 +1,16 @@
 import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, BrainCircuit, FileText, Link2, LoaderCircle, Pencil, Sparkles } from "lucide-react";
+import { ArrowLeft, BrainCircuit, FileText, Globe, Link2, LoaderCircle, Lock, MessageSquare, Pencil, Share2, Sparkles, Trash2 } from "lucide-react";
 import type { MuseArtifact } from "../server/artifacts";
+import type { MuseItem, MuseItemAnnotation } from "../server/items";
 import type { MuseRoom } from "../server/rooms";
 import type { MuseThread } from "../server/threads";
-import { readDemoArray } from "../utils/demo-storage";
+import { readDemoArray, toDemoItem } from "../utils/demo-storage";
 
 interface RoomWorkspace {
   room: MuseRoom;
   artifacts: MuseArtifact[];
+  items: MuseItem[];
   threads: MuseThread[];
   isDemo: boolean;
 }
@@ -41,13 +43,14 @@ async function loadRoomWorkspace(roomId: string): Promise<RoomWorkspace> {
     if (localWorkspace) return localWorkspace;
   }
 
-  const [roomResponse, artifactsResponse, threadsResponse] = await Promise.all([
+  const [roomResponse, artifactsResponse, itemsResponse, threadsResponse] = await Promise.all([
     fetch(`/api/rooms/${encodedId}`, { credentials: "same-origin" }),
     fetch(`/api/artifacts?roomId=${encodedId}`, { credentials: "same-origin" }),
+    fetch("/api/items", { credentials: "same-origin" }),
     fetch(`/api/threads?roomId=${encodedId}`, { credentials: "same-origin" }),
   ]);
 
-  if ([roomResponse, artifactsResponse, threadsResponse].some((response) =>
+  if ([roomResponse, artifactsResponse, itemsResponse, threadsResponse].some((response) =>
     response.status === 401
   )) {
     globalThis.location.replace("/");
@@ -57,6 +60,7 @@ async function loadRoomWorkspace(roomId: string): Promise<RoomWorkspace> {
   for (const [response, label] of [
     [roomResponse, "room"],
     [artifactsResponse, "artifacts"],
+    [itemsResponse, "room items"],
     [threadsResponse, "threads"],
   ] as const) {
     if (!response.ok) {
@@ -66,15 +70,23 @@ async function loadRoomWorkspace(roomId: string): Promise<RoomWorkspace> {
     }
   }
 
-  const [room, artifacts, threads] = await Promise.all([
+  const [room, artifacts, itemRecords, threads] = await Promise.all([
     roomResponse.json() as Promise<MuseRoom>,
     artifactsResponse.json() as Promise<MuseArtifact[]>,
+    itemsResponse.json() as Promise<unknown>,
     threadsResponse.json() as Promise<MuseThread[]>,
   ]);
-  return { room, artifacts, threads, isDemo: session.isDemo === true };
+  if (!Array.isArray(itemRecords)) {
+    throw new Error("The room item service returned an invalid response.");
+  }
+  const items = itemRecords.flatMap((record) => {
+    const item = toDemoItem(record);
+    return item?.roomId === roomId ? [item] : [];
+  });
+  return { room, artifacts, items, threads, isDemo: session.isDemo === true };
 }
 
-function readLocalArray(key: string): unknown[] {
+function readLocalArray(key: string): Record<string, unknown>[] {
   return readDemoArray(key);
 }
 
@@ -133,25 +145,11 @@ function readLocalDemoWorkspace(roomId: string): RoomWorkspace | null {
   const localItems = readLocalArray("muse_items_v2").filter((value) =>
     isRecord(value) && value.roomId === roomId
   );
-  const artifacts: MuseArtifact[] = localItems.flatMap((value) => {
-    if (!isRecord(value) || typeof value.id !== "string") return [];
-    return [{
-      id: value.id,
-      type: isRecord(value.dataProvenance) &&
-          typeof value.dataProvenance.platform === "string"
-        ? value.dataProvenance.platform
-        : "url",
-      sourceUrl: typeof value.sourceUrl === "string"
-        ? value.sourceUrl
-        : typeof value.title === "string"
-        ? value.title
-        : "",
-      createdAt: typeof value.createdAt === "string" ||
-          value.createdAt instanceof Date
-        ? value.createdAt
-        : null,
-    }];
+  const items: MuseItem[] = localItems.flatMap((value) => {
+    const item = toDemoItem(value);
+    return item?.roomId === roomId ? [item] : [];
   });
+  const artifacts: MuseArtifact[] = [];
 
   const localThreads = readLocalArray("muse_threads_v2").filter((value) =>
     isRecord(value) &&
@@ -205,8 +203,8 @@ function readLocalDemoWorkspace(roomId: string): RoomWorkspace | null {
     }];
   });
 
-  room.count = artifacts.length;
-  return { room, artifacts, threads, isDemo: true };
+  room.count = items.length;
+  return { room, artifacts, items, threads, isDemo: true };
 }
 
 function readBlueprint(value: unknown): Blueprint | null {
@@ -223,6 +221,26 @@ function readBlueprint(value: unknown): Blueprint | null {
     theme: typeof blueprint.theme === "string" ? blueprint.theme : "Synthesis",
     summary: typeof blueprint.summary === "string" ? blueprint.summary : "",
     questions,
+  };
+}
+
+function readAnnotation(value: unknown): MuseItemAnnotation | null {
+  if (!isRecord(value) || typeof value.id !== "string" ||
+    typeof value.annotation !== "string") return null;
+  return {
+    id: value.id,
+    annotation: value.annotation,
+    createdAt: typeof value.createdAt === "string" ||
+        value.createdAt instanceof Date
+      ? value.createdAt
+      : null,
+    authorId: typeof value.authorId === "string" ? value.authorId : "unknown",
+    authorName: typeof value.authorName === "string"
+      ? value.authorName
+      : "Unknown",
+    authorAvatar: typeof value.authorAvatar === "string"
+      ? value.authorAvatar
+      : undefined,
   };
 }
 
@@ -245,6 +263,11 @@ function DashboardRoomPage() {
   const [thought, setThought] = useState("");
   const [isSavingThought, setIsSavingThought] = useState(false);
   const [capturedHash, setCapturedHash] = useState("");
+  const [isUpdatingVisibility, setIsUpdatingVisibility] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [annotationItemId, setAnnotationItemId] = useState<string | null>(null);
+  const [annotationDraft, setAnnotationDraft] = useState("");
+  const [isSubmittingAnnotation, setIsSubmittingAnnotation] = useState(false);
 
   const refresh = async () => {
     const loaded = await loadRoomWorkspace(id);
@@ -362,7 +385,8 @@ function DashboardRoomPage() {
     setIsSynthesizing(true);
     try {
       if (workspace?.isDemo) {
-        if (workspace.artifacts.length === 0) {
+        const signalCount = workspace.artifacts.length + workspace.items.length;
+        if (signalCount === 0) {
           throw new Error("No artifacts found to synthesize.");
         }
         const threadId = `demo-thread-${globalThis.crypto?.randomUUID?.() ?? Date.now()}`;
@@ -371,7 +395,7 @@ function DashboardRoomPage() {
           id: threadId,
           roomId: id,
           title: `Synthesis: ${workspace.room.name}`,
-          description: `A synthesis of ${workspace.artifacts.length} artifacts in ${workspace.room.name}.`,
+          description: `A synthesis of ${signalCount} artifacts in ${workspace.room.name}.`,
           mood: workspace.room.mood ?? "focus",
           format: "Essay",
           depth: "50",
@@ -384,7 +408,7 @@ function DashboardRoomPage() {
           isArchived: false,
           isVault: workspace.room.isVault,
           synthesisScore: 60,
-          itemIds: workspace.artifacts.map((artifact) => artifact.id),
+          itemIds: workspace.items.map((item) => item.id),
           sourceRoomIds: [id],
           dialogueLayers: [],
           resonanceMetrics: { views: 0, connections: 0 },
@@ -484,15 +508,268 @@ function DashboardRoomPage() {
     }
   };
 
+  const toggleRoomVisibility = async () => {
+    if (!workspace) return;
+    setError("");
+    setNotice("");
+    setIsUpdatingVisibility(true);
+    try {
+      const isPublic = !workspace.room.isPublic;
+      if (workspace.isDemo) {
+        const rooms = readLocalArray("muse_rooms_v2");
+        let found = false;
+        const updatedRooms = rooms.map((room) => {
+          if (room.id !== id) return room;
+          found = true;
+          return { ...room, isPublic, updatedAt: new Date().toISOString() };
+        });
+        if (!found) throw new Error("Room not found in your demo collection.");
+        globalThis.localStorage.setItem("muse_rooms_v2", JSON.stringify(updatedRooms));
+      } else {
+        const response = await fetch(`/api/rooms/${encodeURIComponent(id)}`, {
+          method: "PUT",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ isPublic }),
+        });
+        if (!response.ok) {
+          throw new Error(await response.text() || "Unable to update room visibility.");
+        }
+      }
+      await refresh();
+      setNotice(`Room is now ${isPublic ? "public" : "private"}.`);
+    } catch (visibilityError) {
+      setError(
+        visibilityError instanceof Error
+          ? visibilityError.message
+          : "Unable to update room visibility.",
+      );
+    } finally {
+      setIsUpdatingVisibility(false);
+    }
+  };
+
+  const copyRoomLink = async () => {
+    try {
+      await navigator.clipboard.writeText(globalThis.location.href);
+      setShareCopied(true);
+      globalThis.setTimeout(() => setShareCopied(false), 2000);
+    } catch (copyError) {
+      setError(
+        copyError instanceof Error ? copyError.message : "Unable to copy the room link.",
+      );
+    }
+  };
+
+  const updateWorkspaceItem = (
+    itemId: string,
+    update: (item: MuseItem) => MuseItem,
+  ) => {
+    setWorkspace((current) => current
+      ? {
+        ...current,
+        items: current.items.map((item) =>
+          item.id === itemId ? update(item) : item
+        ),
+      }
+      : current);
+  };
+
+  const toggleAnnotations = async (item: MuseItem) => {
+    if (annotationItemId === item.id) {
+      setAnnotationItemId(null);
+      setAnnotationDraft("");
+      return;
+    }
+    setAnnotationItemId(item.id);
+    setAnnotationDraft("");
+    if (item.annotations !== undefined) return;
+    if (workspace?.isDemo) {
+      updateWorkspaceItem(item.id, (current) => ({
+        ...current,
+        annotations: [],
+      }));
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `/api/items/${encodeURIComponent(item.id)}/annotate`,
+        { credentials: "same-origin" },
+      );
+      if (!response.ok) {
+        throw new Error(await response.text() || "Unable to load annotations.");
+      }
+      const result: unknown = await response.json();
+      if (!isRecord(result) || !Array.isArray(result.annotations)) {
+        throw new Error("The annotation service returned an invalid response.");
+      }
+      const annotations = result.annotations.flatMap((value) => {
+        const annotation = readAnnotation(value);
+        return annotation ? [annotation] : [];
+      });
+      updateWorkspaceItem(item.id, (current) => ({
+        ...current,
+        annotations,
+      }));
+    } catch (annotationError) {
+      setError(
+        annotationError instanceof Error
+          ? annotationError.message
+          : "Unable to load annotations.",
+      );
+    }
+  };
+
+  const submitAnnotation = async (
+    event: FormEvent<HTMLFormElement>,
+    item: MuseItem,
+  ) => {
+    event.preventDefault();
+    const text = annotationDraft.trim();
+    if (!text || !workspace) return;
+    setIsSubmittingAnnotation(true);
+    setError("");
+    try {
+      let annotation: MuseItemAnnotation | null = null;
+      if (workspace.isDemo) {
+        annotation = {
+          id: `demo-annotation-${globalThis.crypto?.randomUUID?.() ?? Date.now()}`,
+          annotation: text,
+          createdAt: new Date().toISOString(),
+          authorId: "__demo__",
+          authorName: "Demo User",
+        };
+        const records = readLocalArray("muse_items_v2");
+        let found = false;
+        const nextRecords = records.map((record) => {
+          if (record.id !== item.id) return record;
+          found = true;
+          const previous = Array.isArray(record.annotations)
+            ? record.annotations
+            : [];
+          return { ...record, annotations: [...previous, annotation] };
+        });
+        if (!found) throw new Error("The item is no longer in this room.");
+        globalThis.localStorage.setItem("muse_items_v2", JSON.stringify(nextRecords));
+      } else {
+        const response = await fetch(
+          `/api/items/${encodeURIComponent(item.id)}/annotate`,
+          {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ annotation: text }),
+          },
+        );
+        if (!response.ok) {
+          throw new Error(await response.text() || "Unable to post annotation.");
+        }
+        const result: unknown = await response.json();
+        annotation = isRecord(result) ? readAnnotation(result.annotation) : null;
+        if (!annotation) {
+          throw new Error("The annotation service returned an invalid response.");
+        }
+      }
+      if (!annotation) throw new Error("The annotation could not be saved.");
+      updateWorkspaceItem(item.id, (current) => ({
+        ...current,
+        annotations: [...(current.annotations ?? []), annotation],
+      }));
+      setAnnotationDraft("");
+    } catch (annotationError) {
+      setError(
+        annotationError instanceof Error
+          ? annotationError.message
+          : "Unable to post annotation.",
+      );
+    } finally {
+      setIsSubmittingAnnotation(false);
+    }
+  };
+
+  const deleteWorkspaceItem = async (item: MuseItem) => {
+    if (!workspace) return;
+    setError("");
+    try {
+      if (workspace.isDemo) {
+        const records = readLocalArray("muse_items_v2");
+        const nextRecords = records.filter((record) => record.id !== item.id);
+        if (nextRecords.length === records.length) {
+          throw new Error("The item is no longer in this room.");
+        }
+        globalThis.localStorage.setItem("muse_items_v2", JSON.stringify(nextRecords));
+        const threads = readLocalArray("muse_threads_v2").map((record) => {
+          if (!Array.isArray(record.itemIds)) return record;
+          return {
+            ...record,
+            itemIds: record.itemIds.filter(
+              (itemId): itemId is string =>
+                typeof itemId === "string" && itemId !== item.id,
+            ),
+          };
+        });
+        globalThis.localStorage.setItem("muse_threads_v2", JSON.stringify(threads));
+      } else {
+        const response = await fetch(`/api/items/${encodeURIComponent(item.id)}`, {
+          method: "DELETE",
+          credentials: "same-origin",
+        });
+        if (!response.ok) {
+          throw new Error(await response.text() || "Unable to delete item.");
+        }
+      }
+      setWorkspace((current) => current
+        ? {
+          ...current,
+          items: current.items.filter((currentItem) => currentItem.id !== item.id),
+        }
+        : current);
+      if (annotationItemId === item.id) setAnnotationItemId(null);
+      setNotice("Artifact removed from this room.");
+    } catch (deleteError) {
+      setError(
+        deleteError instanceof Error ? deleteError.message : "Unable to delete item.",
+      );
+    }
+  };
+
+  const deleteWorkspaceArtifact = async (artifact: MuseArtifact) => {
+    if (!workspace) return;
+    setError("");
+    try {
+      const response = await fetch(
+        `/api/artifacts/${encodeURIComponent(artifact.id)}`,
+        { method: "DELETE", credentials: "same-origin" },
+      );
+      if (!response.ok) {
+        throw new Error(await response.text() || "Unable to delete artifact.");
+      }
+      setWorkspace((current) => current
+        ? {
+          ...current,
+          artifacts: current.artifacts.filter((item) => item.id !== artifact.id),
+        }
+        : current);
+      setNotice("Artifact removed from this room.");
+    } catch (deleteError) {
+      setError(
+        deleteError instanceof Error
+          ? deleteError.message
+          : "Unable to delete artifact.",
+      );
+    }
+  };
+
   return (
     <main className="min-h-screen bg-[var(--muse-bg)] px-5 py-8 text-[var(--muse-text)] md:px-10 md:py-12">
       <div className="mx-auto max-w-6xl">
         <a
-          href="/dashboard"
+          href="/rooms"
           className="mb-8 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[var(--muse-muted)] hover:text-[var(--muse-text)]"
         >
           <ArrowLeft size={15} aria-hidden="true" />
-          Back to dashboard
+          Back to rooms
         </a>
         {workspace && (
           <a
@@ -525,26 +802,62 @@ function DashboardRoomPage() {
           </p>
         ) : (
           <>
-            <header className="mb-10">
-              <p className="mb-3 text-xs font-bold uppercase tracking-[0.25em] text-canvas-primary">
-                {workspace.room.category || "Room"}
-              </p>
-              <h1 className="text-4xl font-semibold tracking-tight md:text-6xl">
-                {workspace.room.emoji ? `${workspace.room.emoji} ` : ""}
-                {workspace.room.name}
-              </h1>
-              <p className="mt-4 max-w-3xl font-serif text-lg italic text-[var(--muse-muted)]">
-                {workspace.room.description || "A space for collecting and connecting signals."}
-              </p>
-              {workspace.room.tags.length > 0 && (
-                <ul className="mt-5 flex flex-wrap gap-2" aria-label="Room tags">
-                  {workspace.room.tags.map((tag) => (
-                    <li key={tag} className="rounded-lg border border-[var(--muse-border)] px-3 py-1 text-xs uppercase tracking-wider text-[var(--muse-muted)]">
-                      {tag}
-                    </li>
-                  ))}
-                </ul>
+            <header className="relative mb-10 overflow-hidden rounded-[2rem] border border-[var(--muse-border)] bg-[var(--muse-surface)]">
+              {workspace.room.coverImage && (
+                <img
+                  src={workspace.room.coverImage}
+                  alt=""
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
               )}
+              <div className="absolute inset-0 bg-gradient-to-t from-[var(--muse-bg)] via-[var(--muse-bg)]/75 to-[var(--muse-bg)]/20" />
+              <div className="relative z-10 flex min-h-[340px] flex-col justify-between gap-10 p-6 md:p-10">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="rounded-full border border-[var(--muse-border)] bg-black/30 px-4 py-2 text-[10px] font-bold uppercase tracking-[0.25em] text-canvas-primary backdrop-blur">
+                    {workspace.room.category || "Room"}
+                  </span>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void toggleRoomVisibility()}
+                      disabled={isUpdatingVisibility}
+                      aria-label={`Make room ${workspace.room.isPublic ? "private" : "public"}`}
+                      className="inline-flex items-center gap-2 rounded-full border border-[var(--muse-border)] bg-black/30 px-4 py-2 text-[10px] font-bold uppercase tracking-widest backdrop-blur disabled:opacity-50"
+                    >
+                      {workspace.room.isPublic
+                        ? <Globe size={13} aria-hidden="true" />
+                        : <Lock size={13} aria-hidden="true" />}
+                      {workspace.room.isPublic ? "Public" : "Private"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void copyRoomLink()}
+                      className="inline-flex items-center gap-2 rounded-full bg-[var(--muse-text)] px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-[var(--muse-bg)]"
+                    >
+                      <Share2 size={13} aria-hidden="true" />
+                      {shareCopied ? "Copied" : "Share"}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <h1 className="text-4xl font-semibold tracking-tight md:text-6xl">
+                    {workspace.room.emoji ? `${workspace.room.emoji} ` : ""}
+                    {workspace.room.name}
+                  </h1>
+                  <p className="mt-4 max-w-3xl font-serif text-lg italic text-[var(--muse-muted)]">
+                    {workspace.room.description || "A space for collecting and connecting signals."}
+                  </p>
+                  {workspace.room.tags.length > 0 && (
+                    <ul className="mt-5 flex flex-wrap gap-2" aria-label="Room tags">
+                      {workspace.room.tags.map((tag) => (
+                        <li key={tag} className="rounded-lg border border-[var(--muse-border)] bg-black/20 px-3 py-1 text-xs uppercase tracking-wider text-[var(--muse-muted)]">
+                          {tag}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
             </header>
 
             <div className="grid gap-10 lg:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
@@ -593,7 +906,8 @@ function DashboardRoomPage() {
                   </label>
                 </div>
 
-                {workspace.artifacts.length > 0 && (
+                {(workspace.artifacts.length > 0 ||
+                  (workspace.isDemo && workspace.items.length > 0)) && (
                   <button
                     type="button"
                     onClick={() => void synthesize()}
@@ -658,6 +972,102 @@ function DashboardRoomPage() {
                   )}
                 </section>
 
+                <section aria-labelledby="room-items-heading">
+                  <div className="mb-5 flex items-center justify-between gap-3">
+                    <h2 id="room-items-heading" className="flex items-center gap-2 text-xl font-semibold">
+                      <FileText size={18} aria-hidden="true" />
+                      Curated artifacts
+                    </h2>
+                    <span className="rounded-md border border-[var(--muse-border)] px-2 py-1 text-xs text-[var(--muse-muted)]">
+                      {workspace.items.length} items
+                    </span>
+                  </div>
+                  {workspace.items.length === 0 ? (
+                    <p className="rounded-2xl border border-dashed border-[var(--muse-border)] p-8 text-center text-sm text-[var(--muse-muted)]">
+                      No collected items yet. Add a URL or capture an artifact to begin.
+                    </p>
+                  ) : (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      {workspace.items.map((item) => (
+                        <article key={item.id} className="rounded-3xl border border-[var(--muse-border)] bg-[var(--muse-surface)] p-5">
+                          <div className="flex items-start justify-between gap-3">
+                            <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-canvas-primary">
+                              {typeof item.dataProvenance.platform === "string"
+                                ? item.dataProvenance.platform
+                                : "Artifact"}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label={`Delete ${item.title}`}
+                              onClick={() => void deleteWorkspaceItem(item)}
+                              className="rounded-full p-2 text-[var(--muse-muted)] hover:bg-red-500/10 hover:text-red-300"
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                            </button>
+                          </div>
+                          <h3 className="mt-3 line-clamp-2 text-lg font-semibold">{item.title}</h3>
+                          {item.note && (
+                            <p className="mt-3 line-clamp-3 border-l-2 border-[var(--muse-border)] pl-3 font-serif text-sm italic text-[var(--muse-muted)]">
+                              {item.note}
+                            </p>
+                          )}
+                          {item.sourceUrl && (
+                            <a
+                              href={item.sourceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[var(--muse-muted)] hover:text-[var(--muse-text)]"
+                            >
+                              <Link2 size={13} aria-hidden="true" />
+                              Open source
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            aria-expanded={annotationItemId === item.id}
+                            aria-controls={`annotations-${item.id}`}
+                            onClick={() => void toggleAnnotations(item)}
+                            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--muse-border)] px-3 py-2.5 text-[10px] font-bold uppercase tracking-widest text-[var(--muse-muted)] hover:text-[var(--muse-text)]"
+                          >
+                            <MessageSquare size={13} aria-hidden="true" />
+                            {annotationItemId === item.id ? "Hide annotations" : `Parallel annotations (${item.annotations?.length ?? 0})`}
+                          </button>
+                          {annotationItemId === item.id && (
+                            <div id={`annotations-${item.id}`} className="mt-4 space-y-3">
+                              {item.annotations?.map((annotation) => (
+                                <div key={annotation.id} className="rounded-xl bg-[var(--muse-bg)] p-3">
+                                  <p className="text-[9px] font-bold uppercase tracking-widest text-[var(--muse-muted)]">{annotation.authorName}</p>
+                                  <p className="mt-1 font-serif text-sm italic">{annotation.annotation}</p>
+                                </div>
+                              ))}
+                              <form onSubmit={(event) => void submitAnnotation(event, item)} className="space-y-2">
+                                <label htmlFor={`annotation-input-${item.id}`} className="sr-only">Add a parallel annotation</label>
+                                <textarea
+                                  id={`annotation-input-${item.id}`}
+                                  value={annotationDraft}
+                                  onChange={(event) => setAnnotationDraft(event.currentTarget.value)}
+                                  rows={3}
+                                  maxLength={2000}
+                                  placeholder="Add your parallel insight…"
+                                  disabled={isSubmittingAnnotation}
+                                  className="w-full resize-y rounded-xl border border-[var(--muse-border)] bg-[var(--muse-bg)] p-3 text-sm outline-none focus:border-canvas-primary disabled:opacity-50"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={isSubmittingAnnotation || !annotationDraft.trim()}
+                                  className="rounded-full bg-[var(--muse-text)] px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-[var(--muse-bg)] disabled:opacity-50"
+                                >
+                                  {isSubmittingAnnotation ? "Posting…" : "Post annotation"}
+                                </button>
+                              </form>
+                            </div>
+                          )}
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
                 <section aria-labelledby="room-artifacts-heading">
                   <div className="mb-4 flex items-center justify-between">
                     <h2 id="room-artifacts-heading" className="text-sm font-bold uppercase tracking-widest">
@@ -682,6 +1092,14 @@ function DashboardRoomPage() {
                               {artifact.type}
                             </p>
                           </div>
+                          <button
+                            type="button"
+                            aria-label={`Delete ${artifact.sourceUrl || "artifact"}`}
+                            onClick={() => void deleteWorkspaceArtifact(artifact)}
+                            className="ml-auto rounded-full p-2 text-[var(--muse-muted)] hover:bg-red-500/10 hover:text-red-300"
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                          </button>
                         </li>
                       ))}
                     </ul>

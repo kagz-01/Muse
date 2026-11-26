@@ -358,8 +358,8 @@ export default function PublicProfilePage({ userId }: { userId: string }) {
                       : (
                         <div className="space-y-3">
                           {stats.recentSynthesis.map((thread) => (
-                            <button
-                              type="button"
+                            <a
+                              href={`/threads/${encodeURIComponent(thread.id)}`}
                               key={thread.id}
                               className="group flex w-full items-start justify-between rounded-xl border border-white/10 bg-white/5 p-4 text-left transition-all hover:border-white/20 hover:bg-white/10"
                             >
@@ -375,7 +375,7 @@ export default function PublicProfilePage({ userId }: { userId: string }) {
                                 <p className="text-xs font-semibold text-white/80">{thread.views}</p>
                                 <p className="text-xs text-white/50">views</p>
                               </div>
-                            </button>
+                            </a>
                           ))}
                         </div>
                       )}

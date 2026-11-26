@@ -343,13 +343,13 @@ export default function DiscoveryFeed() {
                   <Share2 size={14} />
                   <span className="text-xs font-medium">Share</span>
                 </button>
-                <button
-                  type="button"
+                <a
+                  href={`/journal/${encodeURIComponent(post.id)}`}
                   className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-cyan-500/10 px-3 py-2 text-cyan-400 transition-all hover:bg-cyan-500/20"
                 >
                   <ArrowRight size={14} />
                   <span className="text-xs font-medium">Read</span>
-                </button>
+                </a>
               </div>
             </article>
           ))}

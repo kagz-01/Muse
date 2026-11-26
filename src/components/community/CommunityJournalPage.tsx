@@ -173,6 +173,35 @@ export function getTrendingCommunityEntries(
     .slice(0, limit);
 }
 
+export type CommunityCategory = "trending" | "fresh" | "popular" | "synthesis";
+
+export function filterCommunityEntries(
+  entries: CommunityEntry[],
+  category: CommunityCategory,
+  now = Date.now(),
+): CommunityEntry[] {
+  if (category === "fresh") {
+    return [...entries].sort((a, b) =>
+      new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+    );
+  }
+  if (category === "popular") {
+    return [...entries].sort((a, b) =>
+      (b.viewCount + (b.isFavorited ? 1 : 0)) -
+        (a.viewCount + (a.isFavorited ? 1 : 0)) ||
+      new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+    );
+  }
+  if (category === "synthesis") {
+    return [...entries]
+      .filter((entry) => entry.isSynthesis)
+      .sort((a, b) =>
+        new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+      );
+  }
+  return getTrendingCommunityEntries(entries, now, entries.length);
+}
+
 const moodColors: Record<string, string> = {
   reflective: "text-indigo-300",
   grounded: "text-green-300",
@@ -188,6 +217,7 @@ function formatDate(value: string): string {
 export default function CommunityJournalPage() {
   const [feed, setFeed] = useState<CommunityFeedData | null>(null);
   const [visibleCount, setVisibleCount] = useState(12);
+  const [category, setCategory] = useState<CommunityCategory>("trending");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -239,12 +269,12 @@ export default function CommunityJournalPage() {
 
   const trendingEntries = useMemo(() => {
     if (!feed) return [];
-    return getTrendingCommunityEntries(
+    return filterCommunityEntries(
       feed.entries,
+      category,
       Date.now(),
-      feed.entries.length,
     );
-  }, [feed]);
+  }, [category, feed]);
 
   const card = "rounded-2xl border border-white/10 bg-slate-900/50 p-6";
 
@@ -300,24 +330,40 @@ export default function CommunityJournalPage() {
         className="sticky top-[120px] z-40 border-b border-white/10 bg-gradient-to-b from-white/10 to-transparent px-6 py-4 backdrop-blur-sm md:px-10"
       >
         <div className="mx-auto flex max-w-6xl gap-3 overflow-x-auto pb-2">
-          <button type="button" aria-pressed="true" className="whitespace-nowrap rounded-full bg-canvas-primary px-4 py-2 font-medium text-white transition-all">
-            <Flame size={14} className="mr-2 inline" /> Trending
-          </button>
-          <button type="button" aria-pressed="false" className="whitespace-nowrap rounded-full bg-white/10 px-4 py-2 font-medium text-white/80 transition-all hover:bg-white/20">
-            <Sparkles size={14} className="mr-2 inline" /> Fresh
-          </button>
-          <button type="button" aria-pressed="false" className="whitespace-nowrap rounded-full bg-white/10 px-4 py-2 font-medium text-white/80 transition-all hover:bg-white/20">
-            <TrendingUp size={14} className="mr-2 inline" /> Popular
-          </button>
-          <button type="button" aria-pressed="false" className="whitespace-nowrap rounded-full bg-white/10 px-4 py-2 font-medium text-white/80 transition-all hover:bg-white/20">
-            <Zap size={14} className="mr-2 inline" /> Synthesis
-          </button>
+          {([
+            ["trending", "Trending", Flame],
+            ["fresh", "Fresh", Sparkles],
+            ["popular", "Popular", TrendingUp],
+            ["synthesis", "Synthesis", Zap],
+          ] as const).map(([value, label, Icon]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={category === value}
+              onClick={() => {
+                setCategory(value);
+                setVisibleCount(12);
+              }}
+              className={`whitespace-nowrap rounded-full px-4 py-2 font-medium transition-all ${
+                category === value
+                  ? "bg-canvas-primary text-white"
+                  : "bg-white/10 text-white/80 hover:bg-white/20"
+              }`}
+            >
+              <Icon size={14} className="mr-2 inline" /> {label}
+            </button>
+          ))}
         </div>
       </nav>
 
       <section className="px-6 py-12 md:px-10">
         <div className="mx-auto max-w-6xl">
-          <h2 className="mb-8 text-2xl font-bold">✨ Trending Now</h2>
+          <h2 className="mb-8 text-2xl font-bold">
+            {category === "trending" ? "✨ Trending Now"
+              : category === "fresh" ? "✨ Fresh Reflections"
+              : category === "popular" ? "✨ Popular Reflections"
+              : "✨ Syntheses"}
+          </h2>
           {loading ? (
             <div role="status" className="flex min-h-48 items-center justify-center text-white/60">
               <LoaderCircle size={18} className="mr-2 animate-spin" />

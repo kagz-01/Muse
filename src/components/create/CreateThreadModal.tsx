@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as Icons from "lucide-react";
 import { readDemoArray } from "../../utils/demo-storage";
+import EmojiInput from "./EmojiInput";
 
 type RoomOption = { id: string; name: string };
 
@@ -64,20 +65,23 @@ export default function CreateThreadModal({
   const [depth, setDepth] = useState("50");
   const [theme, setTheme] = useState("");
   const [coverImage, setCoverImage] = useState("");
-  const [roomId, setRoomId] = useState(rooms[0]?.id ?? "");
+  const [roomId, setRoomId] = useState(isDemo ? "" : rooms[0]?.id ?? "");
   const [isPublic, setIsPublic] = useState(false);
   const [isVault, setIsVault] = useState(false);
   const [resumeDraft, setResumeDraft] = useState<ThreadDraft | null>(null);
   const [error, setError] = useState("");
   const [isCreating, setIsCreating] = useState(false);
-  const titleRef = useRef<HTMLInputElement>(null);
+  const draftRef = useRef<ThreadDraft | null>(null);
+  const persistDraftRef = useRef<() => void>(() => {});
   const selectedMood = moods.find((option) => option.id === mood);
   const moodColor = selectedMood?.color ?? "#a855f7";
 
   useEffect(() => {
-    titleRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        persistDraftRef.current();
+        onClose();
+      }
     };
     document.addEventListener("keydown", handleKeyDown);
     try {
@@ -105,6 +109,36 @@ export default function CreateThreadModal({
     isVault,
   };
 
+  draftRef.current = draft;
+  persistDraftRef.current = () => {
+    const currentDraft = draftRef.current;
+    if (!currentDraft ||
+      (!currentDraft.title && !currentDraft.description &&
+        !currentDraft.thesis && !currentDraft.theme)) return;
+    try {
+      globalThis.localStorage.setItem(
+        "muse_thread_draft",
+        JSON.stringify(currentDraft),
+      );
+    } catch (draftError) {
+      console.error("Unable to save the thread draft.", draftError);
+      setError("Unable to save this thread draft in this browser.");
+    }
+  };
+
+  useEffect(() => {
+    if (!title && !description && !thesis && !theme) return;
+    const timer = globalThis.setTimeout(() => {
+      try {
+        globalThis.localStorage.setItem("muse_thread_draft", JSON.stringify(draft));
+      } catch (draftError) {
+        console.error("Unable to save the thread draft.", draftError);
+        setError("Unable to save this thread draft in this browser.");
+      }
+    }, 400);
+    return () => globalThis.clearTimeout(timer);
+  }, [title, description, thesis, mood, format, depth, theme, isPublic, isVault]);
+
   const applyDraft = () => {
     if (!resumeDraft) return;
     setTitle(resumeDraft.title ?? "");
@@ -117,17 +151,6 @@ export default function CreateThreadModal({
     setIsPublic(resumeDraft.isPublic === true);
     setIsVault(resumeDraft.isVault === true);
     setResumeDraft(null);
-  };
-
-  const saveDraft = () => {
-    try {
-      globalThis.localStorage.setItem("muse_thread_draft", JSON.stringify(draft));
-      setResumeDraft(draft);
-      setError("");
-    } catch (draftError) {
-      console.error("Unable to save the thread draft.", draftError);
-      setError("Unable to save this thread draft in this browser.");
-    }
   };
 
   const readCover = (file: File) => {
@@ -145,7 +168,7 @@ export default function CreateThreadModal({
       setError("Give your thread a title.");
       return;
     }
-    if (!roomId) {
+    if (!isDemo && !roomId) {
       setError("Create or select a room before starting a thread.");
       return;
     }
@@ -164,7 +187,7 @@ export default function CreateThreadModal({
       isVault,
       itemIds: [],
       sourceRoomIds: [],
-      roomId,
+      roomId: roomId || null,
     };
     try {
       let id: string;
@@ -227,7 +250,10 @@ export default function CreateThreadModal({
       aria-modal="true"
       aria-label="Start a thread"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) {
+          persistDraftRef.current();
+          onClose();
+        }
       }}
     >
       <div className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[2rem] border border-white/10 bg-[#111318] shadow-2xl">
@@ -243,7 +269,14 @@ export default function CreateThreadModal({
               Define the thematic idea you want to explore.
             </p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close thread creation">
+          <button
+            type="button"
+            onClick={() => {
+              persistDraftRef.current();
+              onClose();
+            }}
+            aria-label="Close thread creation"
+          >
             <Icons.X size={20} className="text-gray-400 hover:text-white" />
           </button>
         </div>
@@ -278,10 +311,17 @@ export default function CreateThreadModal({
 
           <label className="block space-y-2 text-xs font-bold uppercase tracking-widest text-gray-400">
             Thread Title *
-            <input
-              ref={titleRef}
+            <EmojiInput
+              onError={(pickerError) => setError(pickerError.message)}
+              autoFocus
               value={title}
-              onChange={(event) => setTitle(event.currentTarget.value)}
+              onChange={(value) => {
+                setTitle(value);
+                setError("");
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") void create();
+              }}
               placeholder="e.g. The Aesthetic of Restraint"
               maxLength={255}
               className={inputClass}
@@ -289,21 +329,23 @@ export default function CreateThreadModal({
           </label>
           <label className="block space-y-2 text-xs font-bold uppercase tracking-widest text-gray-400">
             Core Thesis
-            <textarea
-              rows={2}
+            <EmojiInput
               value={thesis}
-              onChange={(event) => setThesis(event.currentTarget.value)}
+              onChange={setThesis}
               placeholder="What core question or idea does this thread explore?"
+              multiline
+              rows={2}
               className={`${inputClass} resize-none font-serif italic`}
             />
           </label>
           <label className="block space-y-2 text-xs font-bold uppercase tracking-widest text-gray-400">
             Brief Description
-            <textarea
-              rows={2}
+            <EmojiInput
               value={description}
-              onChange={(event) => setDescription(event.currentTarget.value)}
+              onChange={setDescription}
               placeholder="A short summary of what you're gathering here…"
+              multiline
+              rows={2}
               className={`${inputClass} resize-none`}
             />
           </label>
@@ -344,10 +386,10 @@ export default function CreateThreadModal({
               <label htmlFor="thread-format" className="text-xs font-bold uppercase tracking-widest text-gray-400">
                 Synthesis Format
               </label>
-              <input
+              <EmojiInput
                 id="thread-format"
                 value={format}
-                onChange={(event) => setFormat(event.currentTarget.value)}
+                onChange={setFormat}
                 className={`${inputClass} mt-2`}
               />
               <div className="mt-3 flex flex-wrap gap-2">
@@ -384,9 +426,10 @@ export default function CreateThreadModal({
           </div>
           <label className="block space-y-2 text-xs font-bold uppercase tracking-widest text-gray-400">
             Aesthetic Theme
-            <input
+            <EmojiInput
+              id="thread-theme"
               value={theme}
-              onChange={(event) => setTheme(event.currentTarget.value)}
+              onChange={setTheme}
               placeholder="e.g. Cyberpunk, Minimalist, Brutalist"
               className={`${inputClass} font-mono`}
             />
@@ -395,10 +438,10 @@ export default function CreateThreadModal({
             <label htmlFor="thread-mood" className="text-xs font-bold uppercase tracking-widest text-gray-400">
               Generative Mood
             </label>
-            <input
+            <EmojiInput
               id="thread-mood"
               value={mood}
-              onChange={(event) => setMood(event.currentTarget.value)}
+              onChange={setMood}
               className={`${inputClass} mt-2`}
             />
             <div className="mt-3 grid grid-cols-5 gap-2">
@@ -424,7 +467,7 @@ export default function CreateThreadModal({
           </div>
           <div>
             <label htmlFor="thread-room" className="text-xs font-bold uppercase tracking-widest text-gray-400">
-              Anchor Room
+              Anchor Room{isDemo ? " (Optional)" : ""}
             </label>
             {rooms.length
               ? (
@@ -434,8 +477,15 @@ export default function CreateThreadModal({
                   onChange={(event) => setRoomId(event.currentTarget.value)}
                   className={`${inputClass} mt-2`}
                 >
+                  {isDemo && <option value="">No anchor room</option>}
                   {rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
                 </select>
+              )
+              : isDemo
+              ? (
+                <p className="mt-2 text-sm text-gray-400">
+                  You can start a thread without an anchor room in demo mode.
+                </p>
               )
               : (
                 <p className="mt-2 text-sm text-gray-400">
@@ -482,13 +532,20 @@ export default function CreateThreadModal({
           </div>
           {error && <p role="alert" className="text-sm text-rose-400">{error}</p>}
           <div className="flex flex-col-reverse gap-3 sm:flex-row">
-            <button type="button" onClick={saveDraft} className="flex-1 rounded-2xl border border-white/10 py-4 text-sm font-bold uppercase tracking-widest text-gray-400 hover:bg-white/5">
-              Save Draft
+            <button
+              type="button"
+              onClick={() => {
+                globalThis.localStorage.removeItem("muse_thread_draft");
+                onClose();
+              }}
+              className="flex-1 rounded-2xl border border-white/10 py-4 text-sm font-bold uppercase tracking-widest text-gray-400 hover:bg-white/5"
+            >
+              Cancel
             </button>
             <button
               type="button"
               onClick={() => void create()}
-              disabled={isCreating || !title.trim() || !roomId}
+              disabled={isCreating || !title.trim() || (!isDemo && !roomId)}
               className="flex-[2] rounded-2xl py-4 text-sm font-bold uppercase tracking-widest text-white shadow-xl transition-all hover:-translate-y-0.5 disabled:opacity-50"
               style={{ backgroundColor: moodColor, boxShadow: `0 0 30px ${moodColor}55` }}
             >

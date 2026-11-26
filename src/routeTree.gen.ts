@@ -45,6 +45,7 @@ import { Route as ThreadsIdRouteImport } from './routes/threads.$id'
 import { Route as ApiAiAnalyzeRouteImport } from './routes/api/ai/analyze'
 import { Route as ApiAiSocraticRouteImport } from './routes/api/ai/socratic'
 import { Route as ApiAiSuggestEmojiRouteImport } from './routes/api/ai/suggest-emoji'
+import { Route as ApiArtifactsIdRouteImport } from './routes/api/artifacts.$id'
 import { Route as ApiArtifactsIngestUrlRouteImport } from './routes/api/artifacts/ingest-url'
 import { Route as ApiArtifactsUploadDocumentRouteImport } from './routes/api/artifacts/upload-document'
 import { Route as ApiAuth2faRouteImport } from './routes/api/auth/2fa'
@@ -269,6 +270,11 @@ const ApiAiSuggestEmojiRoute = ApiAiSuggestEmojiRouteImport.update({
   id: '/api/ai/suggest-emoji',
   path: '/api/ai/suggest-emoji',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ApiArtifactsIdRoute = ApiArtifactsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiArtifactsRoute,
 } as any)
 const ApiArtifactsIngestUrlRoute = ApiArtifactsIngestUrlRouteImport.update({
   id: '/ingest-url',
@@ -533,6 +539,7 @@ export interface FileRoutesByFullPath {
   '/api/ai/analyze': typeof ApiAiAnalyzeRoute
   '/api/ai/socratic': typeof ApiAiSocraticRoute
   '/api/ai/suggest-emoji': typeof ApiAiSuggestEmojiRoute
+  '/api/artifacts/$id': typeof ApiArtifactsIdRoute
   '/api/artifacts/ingest-url': typeof ApiArtifactsIngestUrlRoute
   '/api/artifacts/upload-document': typeof ApiArtifactsUploadDocumentRoute
   '/api/auth/2fa': typeof ApiAuth2faRoute
@@ -615,6 +622,7 @@ export interface FileRoutesByTo {
   '/api/ai/analyze': typeof ApiAiAnalyzeRoute
   '/api/ai/socratic': typeof ApiAiSocraticRoute
   '/api/ai/suggest-emoji': typeof ApiAiSuggestEmojiRoute
+  '/api/artifacts/$id': typeof ApiArtifactsIdRoute
   '/api/artifacts/ingest-url': typeof ApiArtifactsIngestUrlRoute
   '/api/artifacts/upload-document': typeof ApiArtifactsUploadDocumentRoute
   '/api/auth/2fa': typeof ApiAuth2faRoute
@@ -698,6 +706,7 @@ export interface FileRoutesById {
   '/api/ai/analyze': typeof ApiAiAnalyzeRoute
   '/api/ai/socratic': typeof ApiAiSocraticRoute
   '/api/ai/suggest-emoji': typeof ApiAiSuggestEmojiRoute
+  '/api/artifacts/$id': typeof ApiArtifactsIdRoute
   '/api/artifacts/ingest-url': typeof ApiArtifactsIngestUrlRoute
   '/api/artifacts/upload-document': typeof ApiArtifactsUploadDocumentRoute
   '/api/auth/2fa': typeof ApiAuth2faRoute
@@ -782,6 +791,7 @@ export interface FileRouteTypes {
     | '/api/ai/analyze'
     | '/api/ai/socratic'
     | '/api/ai/suggest-emoji'
+    | '/api/artifacts/$id'
     | '/api/artifacts/ingest-url'
     | '/api/artifacts/upload-document'
     | '/api/auth/2fa'
@@ -864,6 +874,7 @@ export interface FileRouteTypes {
     | '/api/ai/analyze'
     | '/api/ai/socratic'
     | '/api/ai/suggest-emoji'
+    | '/api/artifacts/$id'
     | '/api/artifacts/ingest-url'
     | '/api/artifacts/upload-document'
     | '/api/auth/2fa'
@@ -946,6 +957,7 @@ export interface FileRouteTypes {
     | '/api/ai/analyze'
     | '/api/ai/socratic'
     | '/api/ai/suggest-emoji'
+    | '/api/artifacts/$id'
     | '/api/artifacts/ingest-url'
     | '/api/artifacts/upload-document'
     | '/api/auth/2fa'
@@ -1306,6 +1318,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/ai/suggest-emoji'
       preLoaderRoute: typeof ApiAiSuggestEmojiRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/artifacts/$id': {
+      id: '/api/artifacts/$id'
+      path: '/$id'
+      fullPath: '/api/artifacts/$id'
+      preLoaderRoute: typeof ApiArtifactsIdRouteImport
+      parentRoute: typeof ApiArtifactsRoute
     }
     '/api/artifacts/ingest-url': {
       id: '/api/artifacts/ingest-url'
@@ -1687,11 +1706,13 @@ const ThreadsRouteWithChildren =
   ThreadsRoute._addFileChildren(ThreadsRouteChildren)
 
 interface ApiArtifactsRouteChildren {
+  ApiArtifactsIdRoute: typeof ApiArtifactsIdRoute
   ApiArtifactsIngestUrlRoute: typeof ApiArtifactsIngestUrlRoute
   ApiArtifactsUploadDocumentRoute: typeof ApiArtifactsUploadDocumentRoute
 }
 
 const ApiArtifactsRouteChildren: ApiArtifactsRouteChildren = {
+  ApiArtifactsIdRoute: ApiArtifactsIdRoute,
   ApiArtifactsIngestUrlRoute: ApiArtifactsIngestUrlRoute,
   ApiArtifactsUploadDocumentRoute: ApiArtifactsUploadDocumentRoute,
 }

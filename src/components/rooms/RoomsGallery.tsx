@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as Icons from "lucide-react";
 import CreateRoomModal from "../create/CreateRoomModal";
+import RoomBreakdownChart from "./RoomBreakdownChart";
 import VaultGateModal from "./VaultGateModal";
 import type { MuseRoom } from "../../server/rooms";
 
@@ -44,6 +45,17 @@ const THEME_COLORS: Record<string, string> = {
   slate: "#64748b",
 };
 const GALLERY_READY_KEY = "muse_rooms_gallery_initialized_v1";
+const EMPTY_ROOMS_PROMPT =
+  "No rooms yet. Create your first sanctuary—a space where your ideas can resonate and crystallize.";
+
+function greetingPeriod(): "morning" | "afternoon" | "evening" {
+  const hour = new Date().getHours();
+  return hour >= 5 && hour < 12
+    ? "morning"
+    : hour >= 12 && hour < 18
+    ? "afternoon"
+    : "evening";
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -262,6 +274,7 @@ export default function RoomsGallery() {
   const [deleting, setDeleting] = useState(false);
   const [showVaultGate, setShowVaultGate] = useState(false);
   const [vaultUnlocked, setVaultUnlocked] = useState(false);
+  const [emptyRoomsPrompt, setEmptyRoomsPrompt] = useState(EMPTY_ROOMS_PROMPT);
   const pendingVaultRoom = useRef<string | null>(null);
   const pinInitialised = useRef(false);
 
@@ -380,6 +393,56 @@ export default function RoomsGallery() {
   const visibleRooms = activeTab === "all"
     ? sortedRooms.filter((room) => !pinnedIds.includes(room.id))
     : sortedRooms;
+  const showRoomList = activeTab !== "all" || visibleRooms.length > 0 ||
+    pinnedRooms.length === 0;
+
+  useEffect(() => {
+    if (isLoading) return;
+    const hasVisibleRooms = activeTab === "all"
+      ? rooms.some((room) => !pinnedIds.includes(room.id))
+      : rooms.length > 0;
+    if (hasVisibleRooms || isDemo) return;
+
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const response = await fetch("/api/personality/greeting", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            context: "empty_rooms",
+            period: greetingPeriod(),
+            streak: 0,
+            resonanceScore: 0,
+            entries: 0,
+            rooms: 0,
+            threads: 0,
+          }),
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          throw new Error(
+            await response.text() || "Unable to load the empty-room prompt.",
+          );
+        }
+        const result: unknown = await response.json();
+        if (!isRecord(result) || typeof result.greeting !== "string" ||
+          !result.greeting.trim()) {
+          throw new Error("The personality service returned an invalid prompt.");
+        }
+        if (!controller.signal.aborted) {
+          setEmptyRoomsPrompt(result.greeting.trim());
+        }
+      } catch (promptError) {
+        if (!controller.signal.aborted) {
+          console.warn("Unable to load a personalized empty-room prompt.", promptError);
+          setEmptyRoomsPrompt(EMPTY_ROOMS_PROMPT);
+        }
+      }
+    })();
+    return () => controller.abort();
+  }, [activeTab, isDemo, isLoading, pinnedIds, rooms]);
 
   const openRoom = (room: MuseRoom) => {
     if (room.isVault && !vaultUnlocked) {
@@ -473,7 +536,6 @@ export default function RoomsGallery() {
   };
 
   const activeTabInfo = TABS.find((tab) => tab.id === activeTab) ?? TABS[0];
-  const maxCount = Math.max(1, ...categoryCounts.map((item) => item.count));
 
   return (
     <>
@@ -571,14 +633,12 @@ export default function RoomsGallery() {
               <p className="mb-1 flex items-center gap-2 text-[9px] font-bold uppercase tracking-[0.3em] text-[var(--muse-muted)]"><Icons.BarChart3 size={13} className="text-canvas-primary" /> Room Breakdown</p>
               <p className="font-serif text-xs italic text-[var(--muse-muted)]">A breakdown of your room collection — vault, public, starred, and archived.</p>
             </div>
-            <div className="grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-5 md:w-[28rem]">
-              {categoryCounts.map((item) => (
-                <div key={item.name} aria-label={`${item.name}: ${item.count} rooms`} className="min-w-0">
-                  <div className="flex items-center justify-between text-[10px] text-[var(--muse-muted)]"><span>{item.name}</span><b className="text-[var(--muse-text)]">{item.count}</b></div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-canvas-primary transition-all" style={{ width: `${(item.count / maxCount) * 100}%` }} /></div>
-                </div>
-              ))}
-            </div>
+            <RoomBreakdownChart
+              data={categoryCounts.map((item) => ({
+                name: item.name,
+                members: item.count,
+              }))}
+            />
           </div>
         </section>
 
@@ -598,6 +658,7 @@ export default function RoomsGallery() {
           </section>
         )}
 
+        {showRoomList && (
         <section className="space-y-4 rounded-[2rem] border border-[var(--muse-border)] bg-[var(--muse-surface-soft)] p-5 md:p-6">
           <div className="flex items-center justify-between gap-3 border-b border-[var(--muse-border)] pb-4">
             <div>
@@ -616,9 +677,8 @@ export default function RoomsGallery() {
           ) : visibleRooms.length === 0 ? (
             <div className="flex min-h-[260px] flex-col items-center justify-center rounded-[1.75rem] border border-dashed border-[var(--muse-border)] bg-[var(--muse-surface)] px-6 text-center">
               <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-full border border-[var(--muse-border)] bg-[var(--muse-surface-soft)]"><Icons.Aperture size={20} /></span>
-              <h3 className="text-xl font-bold text-[var(--muse-text)]">No rooms found</h3>
-              <p className="mt-2 max-w-md font-serif text-sm italic leading-relaxed text-[var(--muse-muted)]">{activeTab === "all" ? "A quiet space is ready for the ideas you want to keep." : `There are no ${activeTab} rooms to show yet.`}</p>
-              {activeTab === "all" && <button type="button" onClick={() => setShowCreate(true)} className="mt-5 rounded-xl bg-[var(--muse-text)] px-5 py-3 text-xs font-bold uppercase tracking-widest text-[var(--muse-bg)]">Create a Room</button>}
+              <h3 className="text-xl font-bold text-[var(--muse-text)]">No rooms created</h3>
+              <p className="mt-2 max-w-md font-serif text-sm italic leading-relaxed text-[var(--muse-muted)]">{emptyRoomsPrompt}</p>
             </div>
           ) : (
             <div className="flex gap-6 overflow-x-auto pb-4">
@@ -633,6 +693,7 @@ export default function RoomsGallery() {
             </div>
           )}
         </section>
+        )}
       </div>
     </>
   );

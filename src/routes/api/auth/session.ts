@@ -23,11 +23,12 @@ export const Route = createFileRoute("/api/auth/session")({
         }
 
         const users = await queryDB<{
+          id: string;
           name: string;
           username: string;
           email: string;
         }>(
-          "SELECT name, username, email FROM users WHERE id = $1",
+          "SELECT id, name, username, email FROM users WHERE id = $1",
           userId,
         );
         const user = users[0];

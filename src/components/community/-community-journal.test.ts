@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  filterCommunityEntries,
   getTrendingCommunityEntries,
   parseDemoCommunityFeed,
   type CommunityEntry,
@@ -92,5 +93,28 @@ describe("community journal ranking", () => {
 
     expect(getTrendingCommunityEntries(entries, 2_000, 12)).toHaveLength(12);
     expect(entries).toHaveLength(14);
+  });
+
+  it("supports Fresh, Popular, and Synthesis community categories", () => {
+    const now = Date.parse("2026-11-26T14:00:00.000Z");
+    const entries = [
+      entry("old-synthesis", {
+        timestamp: new Date(now - 4 * 3600_000).toISOString(),
+        isSynthesis: true,
+      }),
+      entry("popular", {
+        timestamp: new Date(now - 3600_000).toISOString(),
+        viewCount: 100,
+        isFavorited: true,
+      }),
+      entry("fresh", { timestamp: new Date(now).toISOString() }),
+    ];
+
+    expect(filterCommunityEntries(entries, "fresh", now).map(({ id }) => id))
+      .toEqual(["fresh", "popular", "old-synthesis"]);
+    expect(filterCommunityEntries(entries, "popular", now).map(({ id }) => id)[0])
+      .toBe("popular");
+    expect(filterCommunityEntries(entries, "synthesis", now).map(({ id }) => id))
+      .toEqual(["old-synthesis"]);
   });
 });
