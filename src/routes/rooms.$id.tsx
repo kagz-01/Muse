@@ -9,6 +9,7 @@ interface RoomWorkspace {
   room: MuseRoom;
   artifacts: MuseArtifact[];
   threads: MuseThread[];
+  isDemo: boolean;
 }
 
 interface Blueprint {
@@ -17,8 +18,28 @@ interface Blueprint {
   questions: string[];
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 async function loadRoomWorkspace(roomId: string): Promise<RoomWorkspace> {
   const encodedId = encodeURIComponent(roomId);
+  const sessionResponse = await fetch("/api/auth/session", {
+    credentials: "same-origin",
+  });
+  if (sessionResponse.status === 401) {
+    globalThis.location.replace("/");
+    throw new Error("Your session has expired.");
+  }
+  if (!sessionResponse.ok) {
+    throw new Error(await sessionResponse.text() || "Unable to verify your session.");
+  }
+  const session = await sessionResponse.json() as { isDemo?: boolean };
+  if (session.isDemo) {
+    const localWorkspace = readLocalDemoWorkspace(roomId);
+    if (localWorkspace) return localWorkspace;
+  }
+
   const [roomResponse, artifactsResponse, threadsResponse] = await Promise.all([
     fetch(`/api/rooms/${encodedId}`, { credentials: "same-origin" }),
     fetch(`/api/artifacts?roomId=${encodedId}`, { credentials: "same-origin" }),
@@ -49,7 +70,148 @@ async function loadRoomWorkspace(roomId: string): Promise<RoomWorkspace> {
     artifactsResponse.json() as Promise<MuseArtifact[]>,
     threadsResponse.json() as Promise<MuseThread[]>,
   ]);
-  return { room, artifacts, threads };
+  return { room, artifacts, threads, isDemo: session.isDemo === true };
+}
+
+function readLocalArray(key: string): unknown[] {
+  const raw = globalThis.localStorage.getItem(key);
+  if (!raw) return [];
+  const value: unknown = JSON.parse(raw);
+  if (!Array.isArray(value)) {
+    throw new Error(`Saved ${key} data has an invalid format.`);
+  }
+  return value;
+}
+
+function readLocalDemoWorkspace(roomId: string): RoomWorkspace | null {
+  const roomRecord = readLocalArray("muse_rooms_v2").find((value) =>
+    isRecord(value) && value.id === roomId
+  );
+  if (!isRecord(roomRecord) || typeof roomRecord.name !== "string") {
+    return null;
+  }
+
+  const room: MuseRoom = {
+    id: roomId,
+    name: roomRecord.name,
+    description: typeof roomRecord.description === "string"
+      ? roomRecord.description
+      : null,
+    emoji: typeof roomRecord.emoji === "string" ? roomRecord.emoji : null,
+    category: typeof roomRecord.category === "string"
+      ? roomRecord.category
+      : null,
+    size: typeof roomRecord.size === "string" ? roomRecord.size : "medium",
+    mood: typeof roomRecord.mood === "string" ? roomRecord.mood : null,
+    themeColor: typeof roomRecord.themeColor === "string"
+      ? roomRecord.themeColor
+      : "indigo",
+    customThemeHex: typeof roomRecord.customThemeHex === "string"
+      ? roomRecord.customThemeHex
+      : null,
+    coverImage: typeof roomRecord.coverImage === "string"
+      ? roomRecord.coverImage
+      : null,
+    isPublic: roomRecord.isPublic === true,
+    tags: Array.isArray(roomRecord.tags)
+      ? roomRecord.tags.filter((tag): tag is string => typeof tag === "string")
+      : [],
+    notificationsEnabled: roomRecord.notificationsEnabled !== false,
+    updatedAt: typeof roomRecord.updatedAt === "string"
+      ? roomRecord.updatedAt
+      : null,
+    semanticTags: Array.isArray(roomRecord.semanticTags)
+      ? roomRecord.semanticTags.filter(
+        (tag): tag is string => typeof tag === "string",
+      )
+      : [],
+    resonanceMetrics: isRecord(roomRecord.resonanceMetrics)
+      ? roomRecord.resonanceMetrics
+      : { views: 0, wovenCount: 0 },
+    customStyling: isRecord(roomRecord.customStyling)
+      ? roomRecord.customStyling
+      : null,
+    isVault: roomRecord.isVault === true,
+    count: 0,
+  };
+
+  const localItems = readLocalArray("muse_items_v2").filter((value) =>
+    isRecord(value) && value.roomId === roomId
+  );
+  const artifacts: MuseArtifact[] = localItems.flatMap((value) => {
+    if (!isRecord(value) || typeof value.id !== "string") return [];
+    return [{
+      id: value.id,
+      type: isRecord(value.dataProvenance) &&
+          typeof value.dataProvenance.platform === "string"
+        ? value.dataProvenance.platform
+        : "url",
+      sourceUrl: typeof value.sourceUrl === "string"
+        ? value.sourceUrl
+        : typeof value.title === "string"
+        ? value.title
+        : "",
+      createdAt: typeof value.createdAt === "string" ||
+          value.createdAt instanceof Date
+        ? value.createdAt
+        : null,
+    }];
+  });
+
+  const localThreads = readLocalArray("muse_threads_v2").filter((value) =>
+    isRecord(value) &&
+    (value.roomId === roomId ||
+      (Array.isArray(value.sourceRoomIds) &&
+        value.sourceRoomIds.includes(roomId)))
+  );
+  const threads: MuseThread[] = localThreads.flatMap((value) => {
+    if (!isRecord(value) || typeof value.id !== "string") return [];
+    return [{
+      id: value.id,
+      roomId: typeof value.roomId === "string" ? value.roomId : roomId,
+      title: typeof value.title === "string" ? value.title : "Untitled Thread",
+      description: typeof value.description === "string" ? value.description : "",
+      mood: typeof value.mood === "string" ? value.mood : "focus",
+      format: typeof value.format === "string" ? value.format : null,
+      depth: typeof value.depth === "string" ? value.depth : null,
+      theme: typeof value.theme === "string" ? value.theme : null,
+      thesis: typeof value.thesis === "string" ? value.thesis : null,
+      coverImage: typeof value.coverImage === "string"
+        ? value.coverImage
+        : null,
+      isPublic: value.isPublic === true,
+      isFavorited: value.isFavorited === true,
+      isPinned: value.isPinned === true,
+      isArchived: value.isArchived === true,
+      isVault: value.isVault === true,
+      synthesisScore: typeof value.synthesisScore === "number"
+        ? value.synthesisScore
+        : 0,
+      itemIds: Array.isArray(value.itemIds)
+        ? value.itemIds.filter((id): id is string => typeof id === "string")
+        : [],
+      aiBlueprint: value.aiBlueprint ?? null,
+      sourceRoomIds: Array.isArray(value.sourceRoomIds)
+        ? value.sourceRoomIds.filter(
+          (id): id is string => typeof id === "string",
+        )
+        : [],
+      dialogueLayers: Array.isArray(value.dialogueLayers)
+        ? value.dialogueLayers
+        : [],
+      resonanceMetrics: isRecord(value.resonanceMetrics)
+        ? value.resonanceMetrics
+        : { views: 0, connections: 0 },
+      synthesis: value.synthesis ?? null,
+      updatedAt: typeof value.updatedAt === "string" ||
+          value.updatedAt instanceof Date
+        ? value.updatedAt
+        : null,
+    }];
+  });
+
+  room.count = artifacts.length;
+  return { room, artifacts, threads, isDemo: true };
 }
 
 function readBlueprint(value: unknown): Blueprint | null {
@@ -127,6 +289,34 @@ function DashboardRoomPage() {
     setNotice("");
     setIsIngesting(true);
     try {
+      if (workspace?.isDemo) {
+        const parsed = new URL(url);
+        const createdAt = new Date().toISOString();
+        const item = {
+          id: `demo-item-${globalThis.crypto?.randomUUID?.() ?? Date.now()}`,
+          roomId: id,
+          title: parsed.hostname,
+          sourceUrl: url,
+          note: "",
+          isPublic: false,
+          createdAt,
+          dataProvenance: {
+            platform: parsed.hostname.includes("youtube") ? "YouTube" : "Web",
+            extractedAt: createdAt,
+            integrityHash: "local-demo",
+          },
+        };
+        const items = readLocalArray("muse_items_v2");
+        globalThis.localStorage.setItem(
+          "muse_items_v2",
+          JSON.stringify([item, ...items]),
+        );
+        setUrl("");
+        await refresh();
+        setNotice("Signal added to this room.");
+        return;
+      }
+
       const response = await fetch("/api/artifacts/ingest-url", {
         method: "POST",
         credentials: "same-origin",
@@ -176,6 +366,49 @@ function DashboardRoomPage() {
     setNotice("");
     setIsSynthesizing(true);
     try {
+      if (workspace?.isDemo) {
+        if (workspace.artifacts.length === 0) {
+          throw new Error("No artifacts found to synthesize.");
+        }
+        const threadId = `demo-thread-${globalThis.crypto?.randomUUID?.() ?? Date.now()}`;
+        const updatedAt = new Date().toISOString();
+        const thread = {
+          id: threadId,
+          roomId: id,
+          title: `Synthesis: ${workspace.room.name}`,
+          description: `A synthesis of ${workspace.artifacts.length} artifacts in ${workspace.room.name}.`,
+          mood: workspace.room.mood ?? "focus",
+          format: "Essay",
+          depth: "50",
+          theme: workspace.room.name,
+          thesis: "",
+          coverImage: null,
+          isPublic: false,
+          isFavorited: false,
+          isPinned: false,
+          isArchived: false,
+          isVault: workspace.room.isVault,
+          synthesisScore: 60,
+          itemIds: workspace.artifacts.map((artifact) => artifact.id),
+          sourceRoomIds: [id],
+          dialogueLayers: [],
+          resonanceMetrics: { views: 0, connections: 0 },
+          synthesis: {
+            summary: `Collected signals from ${workspace.room.name}.`,
+            updatedAt,
+          },
+          updatedAt,
+        };
+        const threads = readLocalArray("muse_threads_v2");
+        globalThis.localStorage.setItem(
+          "muse_threads_v2",
+          JSON.stringify([thread, ...threads]),
+        );
+        await refresh();
+        setNotice("Synthesis complete.");
+        return;
+      }
+
       const response = await fetch("/api/threads/synthesize", {
         method: "POST",
         credentials: "same-origin",
@@ -201,6 +434,34 @@ function DashboardRoomPage() {
     setError("");
     setIsSavingThought(true);
     try {
+      if (workspace?.isDemo) {
+        const timestamp = Date.now();
+        const entryId = `demo-journal-${globalThis.crypto?.randomUUID?.() ?? timestamp}`;
+        const entry = {
+          id: entryId,
+          body: thought.trim(),
+          mood: "reflective",
+          tags: [],
+          linkedItemIds: [],
+          isFavorited: false,
+          isPinned: false,
+          isArchived: false,
+          isPublic: false,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          wordCount: thought.trim().split(/\s+/).filter(Boolean).length,
+          synthesizedContext: { question: question.text },
+        };
+        const entries = readLocalArray("muse_journal_v2");
+        globalThis.localStorage.setItem(
+          "muse_journal_v2",
+          JSON.stringify([entry, ...entries]),
+        );
+        setCapturedHash("saved locally");
+        setThought("");
+        return;
+      }
+
       const response = await fetch("/api/journal", {
         method: "POST",
         credentials: "same-origin",
@@ -460,7 +721,9 @@ function DashboardRoomPage() {
             </div>
             {capturedHash ? (
               <p role="status" className="mt-6 break-all text-sm text-emerald-300">
-                Thought captured. Verification hash: {capturedHash}
+                {workspace?.isDemo
+                  ? "Thought captured locally in this demo session."
+                  : `Thought captured. Verification hash: ${capturedHash}`}
               </p>
             ) : (
               <form onSubmit={captureThought} className="mt-6 space-y-4">

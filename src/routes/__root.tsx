@@ -1,8 +1,16 @@
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
+import {
+  HeadContent,
+  Outlet,
+  Scripts,
+  createRootRoute,
+  useRouterState,
+} from '@tanstack/react-router'
 
 import appCss from '../styles.css?url'
+import AppShell from '../components/layout/AppShell'
 
 export const Route = createRootRoute({
+  component: RootLayout,
   head: () => ({
     meta: [
       {
@@ -25,6 +33,20 @@ export const Route = createRootRoute({
   }),
   shellComponent: RootDocument,
 })
+
+function RootLayout() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const isPublicRoute = pathname === '/' || pathname === '/auth' ||
+    pathname === '/reset-password'
+
+  if (isPublicRoute) return <Outlet />
+
+  return (
+    <AppShell pathname={pathname}>
+      <Outlet />
+    </AppShell>
+  )
+}
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (

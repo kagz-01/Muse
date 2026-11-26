@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getSessionUser, isDemoUser } from "../../../server/auth";
+import { DEMO_USER } from "../../../server/demo-user";
 import { executeDB, queryDB } from "../../../server/db";
 
 export const Route=createFileRoute("/api/user/settings")({server:{handlers:{
- GET:async({request})=>{const userId=await getSessionUser(request);if(!userId)return new Response("Unauthorized",{status:401});if(isDemoUser(userId))return Response.json({name:"Muse Guest",bio:"",avatarUrl:"",preferences:{}});
+ GET:async({request})=>{const userId=await getSessionUser(request);if(!userId)return new Response("Unauthorized",{status:401});if(isDemoUser(userId))return Response.json({name:DEMO_USER.name,bio:DEMO_USER.bio,avatarUrl:DEMO_USER.avatarUrl,preferences:{profile:{location:DEMO_USER.location,timezone:DEMO_USER.timezone},privacySecurity:{accountVisibility:DEMO_USER.accountVisibility}}});
  const rows=await queryDB("SELECT name,bio,avatar_url,preferences FROM users WHERE id=$1",userId);if(!rows[0])return new Response("Not found",{status:404});const r=rows[0] as Record<string,unknown>;return Response.json({name:r.name||"",bio:r.bio||"",avatarUrl:r.avatar_url||"",preferences:r.preferences||{}});
  },
  PUT:async({request})=>{const userId=await getSessionUser(request);if(!userId)return new Response("Unauthorized",{status:401});if(isDemoUser(userId))return Response.json({success:true});

@@ -1,0 +1,95 @@
+import type { MuseJournalEntry } from "../server/journal";
+import type { MuseThread } from "../server/threads";
+
+type StoredRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is StoredRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function readDemoArray(key: string): StoredRecord[] {
+  const raw = globalThis.localStorage.getItem(key);
+  if (!raw) return [];
+  const value: unknown = JSON.parse(raw);
+  if (!Array.isArray(value) || !value.every(isRecord)) {
+    throw new Error(`Saved ${key} data has an invalid format.`);
+  }
+  return value;
+}
+
+function asString(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+function asDate(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (
+    typeof value === "number" && Number.isFinite(value) &&
+    Math.abs(value) <= 8.64e15
+  ) {
+    return new Date(value).toISOString();
+  }
+  return null;
+}
+
+export function toDemoThread(value: unknown): MuseThread | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.id !== "string" || typeof value.title !== "string") return null;
+  return {
+    id: value.id,
+    roomId: typeof value.roomId === "string" ? value.roomId : null,
+    title: value.title,
+    description: asString(value.description),
+    mood: asString(value.mood, "focus"),
+    format: asString(value.format) || null,
+    depth: asString(value.depth) || null,
+    theme: asString(value.theme) || null,
+    thesis: asString(value.thesis) || null,
+    coverImage: asString(value.coverImage) || null,
+    isPublic: value.isPublic === true,
+    isFavorited: value.isFavorited === true,
+    isPinned: value.isPinned === true,
+    isArchived: value.isArchived === true,
+    isVault: value.isVault === true,
+    synthesisScore: typeof value.synthesisScore === "number" ? value.synthesisScore : 0,
+    itemIds: asStringArray(value.itemIds),
+    aiBlueprint: value.aiBlueprint ?? null,
+    sourceRoomIds: asStringArray(value.sourceRoomIds),
+    dialogueLayers: Array.isArray(value.dialogueLayers) ? value.dialogueLayers : [],
+    resonanceMetrics: isRecord(value.resonanceMetrics)
+      ? value.resonanceMetrics
+      : { views: 0, connections: 0 },
+    synthesis: value.synthesis ?? null,
+    updatedAt: asDate(value.updatedAt),
+  };
+}
+
+export function toDemoJournalEntry(
+  value: unknown,
+  userId: string,
+): MuseJournalEntry | null {
+  if (!isRecord(value)) return null;
+  const rawThought = asString(value.rawThought, asString(value.body));
+  if (typeof value.id !== "string" || !rawThought) return null;
+  return {
+    id: value.id,
+    userId,
+    threadId: typeof value.threadId === "string" ? value.threadId : null,
+    rawThought,
+    mood: asString(value.mood) || null,
+    tags: asStringArray(value.tags),
+    isFavorited: value.isFavorited === true,
+    isPinned: value.isPinned === true,
+    isArchived: value.isArchived === true,
+    isPublic: value.isPublic === true,
+    synthesizedContext: value.synthesizedContext ?? null,
+    createdAt: asDate(value.createdAt),
+    updatedAt: asDate(value.updatedAt),
+  };
+}
