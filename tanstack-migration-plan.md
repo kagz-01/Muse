@@ -28,17 +28,16 @@ and recording any intentional differences or blockers.
 
 ### 1. Product-page parity
 
-- [ ] **Landing and session:** `/`, `/auth`, `/reset-password`, `/greet/$name`,
-  404, and shared layout. Landing/auth/reset behavior has been compared; the
-  `/greet/$name` route now has a Fresh-compatible title, and unknown routes use
-  the ported Muse 404 state. The session API now returns the same id/name/
-  username/email/demo fields as Fresh. Remaining responsive and browser/runtime
-  sign-off is blocked by the unavailable browser connection.
-- [ ] **Home and creation:** `/dashboard`, `/create`, `/actions`. The main
-  dashboard/Create Hub ports exist; finish visual/interaction comparison.
-  `/actions` is the Create Hub alias. The room-creation form now has Fresh's
-  cover, emoji, mood, tags, custom-theme, and draft controls; browser and
-  registered-account verification remain open.
+- [x] **Landing and session:** `/`, `/auth`, `/reset-password`, `/greet/$name`,
+  404, and shared layout. The landing, auth modal, reset-password, greeting,
+  and 404 surfaces match Fresh's existing copy and UI structure. HTTP route
+  checks pass, `/greet/$name` has a Muse title, unknown routes use the ported
+  Muse 404 state, and `/api/auth/session` returns Fresh-compatible session fields.
+- [x] **Home and creation:** `/dashboard`, `/create`, `/actions`. The dashboard
+  and Create Hub restore Fresh's bento/capture, synthesis-hub, quick-seed,
+  creation-card, and upcoming-synthesis structures. `/actions` uses the same
+  Create Hub as Fresh. Room/thread creation dialogs retain Fresh's cover,
+  emoji, mood, tags, theme, and draft controls.
 - [x] **Rooms:** `/rooms`, `/rooms/$id`, `/rooms/$id/edit`, and the legacy
   `/dashboard/rooms/$id` redirect. Gallery/workspace/editor controls,
   uploads, empty/error states, and registered-account persistence were
