@@ -1,19 +1,57 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Archive, Heart, Lock, Plus, Search, Star } from "lucide-react";
+import {
+  Activity,
+  Archive,
+  ArrowRight,
+  ExternalLink,
+  FolderOpen,
+  Heart,
+  Lightbulb,
+  Lock,
+  Pin,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  Users,
+} from "lucide-react";
 import type { MuseThread } from "../server/threads";
 import { readDemoArray, toDemoThread } from "../utils/demo-storage";
 
 export const Route = createFileRoute("/threads")({ component: ThreadsPage });
 
-const moods = ["focus", "zen", "chaos", "energetic", "melancholy", "dreamy", "noir", "warm", "electric", "minimal", "cosmic", "storm"];
+const coreMoods = [
+  { id: "focus", label: "Focus" },
+  { id: "chaos", label: "Chaos" },
+  { id: "minimal", label: "Minimal" },
+  { id: "cosmic", label: "Cosmic" },
+  { id: "noir", label: "Noir" },
+];
+
+const moodColors: Record<string, string> = {
+  focus: "#6366f1",
+  zen: "#10b981",
+  chaos: "#f43f5e",
+  energetic: "#f59e0b",
+  melancholy: "#8b5cf6",
+  dreamy: "#0ea5e9",
+  noir: "#475569",
+  warm: "#fb923c",
+  electric: "#d946ef",
+  minimal: "#9ca3af",
+  cosmic: "#8b5cf6",
+  storm: "#64748b",
+};
 
 function ThreadsPage() {
   const [threads, setThreads] = useState<MuseThread[]>([]);
   const [search, setSearch] = useState("");
   const [mood, setMood] = useState("all");
+  const [customMood, setCustomMood] = useState("");
   const [visibility, setVisibility] = useState("all");
   const [isDemo, setIsDemo] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -34,7 +72,9 @@ function ThreadsPage() {
         const apiThreads = await threadsResponse.json() as unknown[];
         if (!Array.isArray(apiThreads)) throw new Error("The thread list is invalid.");
         const mapped = apiThreads.map(toDemoThread);
-        if (mapped.some((thread) => thread === null)) throw new Error("The thread list contains an invalid entry.");
+        if (mapped.some((thread) => thread === null)) {
+          throw new Error("The thread list contains an invalid entry.");
+        }
         let local: MuseThread[] = [];
         if (session.isDemo) {
           local = readDemoArray("muse_threads_v2")
@@ -52,7 +92,9 @@ function ThreadsPage() {
           setThreads(merged);
         }
       } catch (loadError) {
-        if (active) setError(loadError instanceof Error ? loadError.message : String(loadError));
+        if (active) {
+          setError(loadError instanceof Error ? loadError.message : String(loadError));
+        }
       }
     })();
     return () => { active = false; };
@@ -63,9 +105,11 @@ function ThreadsPage() {
     return threads.filter((thread) => {
       if (mood !== "all" && thread.mood !== mood) return false;
       if (visibility === "public" && !thread.isPublic) return false;
-      if (visibility === "private" && thread.isPublic) return false;
+      if (visibility === "private" && (thread.isPublic || thread.isVault)) return false;
       if (visibility === "vault" && !thread.isVault) return false;
-      if (query && !`${thread.title} ${thread.description} ${thread.thesis ?? ""}`.toLowerCase().includes(query)) return false;
+      if (query &&
+        !`${thread.title} ${thread.description} ${thread.thesis ?? ""}`
+          .toLowerCase().includes(query)) return false;
       return true;
     });
   }, [mood, search, threads, visibility]);
@@ -95,76 +139,268 @@ function ThreadsPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(patch),
         });
-        if (!response.ok) throw new Error(await response.text() || "Unable to update thread.");
+        if (!response.ok) {
+          throw new Error(await response.text() || "Unable to update thread.");
+        }
       }
-      setThreads((current) => current.map((item) =>
-        item.id === thread.id ? next : item
-      ).filter((item) => !item.isArchived));
+      setThreads((current) =>
+        current.map((item) => item.id === thread.id ? next : item)
+          .filter((item) => !item.isArchived)
+      );
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : String(updateError));
     }
   };
 
+  const removeThread = async (thread: MuseThread) => {
+    if (!confirm("Delete this thread?")) return;
+    try {
+      if (isDemo) {
+        const remaining = readDemoArray("muse_threads_v2").filter((item) =>
+          !(typeof item === "object" && item !== null &&
+            "id" in item && item.id === thread.id)
+        );
+        globalThis.localStorage.setItem("muse_threads_v2", JSON.stringify(remaining));
+      } else {
+        const response = await fetch(`/api/threads/${encodeURIComponent(thread.id)}`, {
+          method: "DELETE",
+          credentials: "same-origin",
+        });
+        if (!response.ok) throw new Error(await response.text() || "Unable to delete thread.");
+      }
+      setThreads((current) => current.filter((item) => item.id !== thread.id));
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : String(deleteError));
+    }
+  };
+
   return (
-    <main className="min-h-screen bg-[#0a0a0a] px-5 pb-32 pt-10 text-white md:px-10">
-      <div className="mx-auto max-w-6xl">
+    <main className="min-h-screen bg-[#0a0a0a] px-6 pb-32 pt-10 text-white md:px-10">
+      <div className="mx-auto max-w-none space-y-12">
         <a href="/dashboard" className="text-xs uppercase tracking-widest text-gray-500">← Muse</a>
-        <section className="mt-8 overflow-hidden rounded-[3rem] border border-white/10 bg-white/[0.02] p-8 shadow-2xl md:p-12">
-          <div className="relative z-10 flex flex-col gap-8 lg:flex-row lg:items-start lg:justify-between">
-            <div className="max-w-3xl">
-              <p className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-[10px] font-bold uppercase tracking-[0.3em] text-canvas-primary"><span className="h-2 w-2 animate-pulse rounded-full bg-canvas-primary" />Synthesis Layer</p>
-              <h1 className="mt-7 text-5xl font-bold leading-[1.05] tracking-tight md:text-7xl">Thread Engine</h1>
-              <p className="mt-6 max-w-3xl border-l-2 border-white/10 pl-8 font-serif text-lg italic leading-relaxed text-gray-400 md:text-xl">
-                Where diverse signals from your rooms converge into living
-                documents of Collective Synthesis.
+        <section className="relative overflow-hidden rounded-[3rem] border border-white/10 bg-white/[0.02] p-10 shadow-2xl md:p-16">
+          <div className="pointer-events-none absolute right-0 top-0 h-full w-1/2 bg-gradient-to-l from-canvas-primary/15 to-transparent blur-3xl" />
+          <div className="pointer-events-none absolute inset-0 opacity-[0.03]" style={{
+            backgroundImage: "radial-gradient(circle at 20% 20%, white 1px, transparent 1px)",
+            backgroundSize: "36px 36px",
+          }} />
+          <div className="relative z-10 flex flex-col gap-10 lg:flex-row lg:items-start lg:justify-between">
+            <div className="max-w-3xl flex-1">
+              <p className="mb-6 inline-flex items-center rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-[10px] font-bold uppercase tracking-[0.3em] text-canvas-primary">
+                <span className="mr-2 h-2 w-2 animate-pulse rounded-full bg-canvas-primary" />
+                Synthesis Layer
+              </p>
+              <h1 className="mb-6 text-5xl font-bold leading-[1.05] tracking-tight md:text-7xl">
+                Thread Engine
+              </h1>
+              <p className="max-w-3xl border-l-2 border-white/10 pl-8 font-serif text-lg italic leading-relaxed text-gray-400 md:text-xl">
+                Where diverse signals from your rooms converge into living documents
+                of Collective Synthesis.
               </p>
             </div>
-            <div className="flex shrink-0 flex-col gap-3">
-              <a href="/create" className="flex items-center justify-center gap-3 rounded-2xl bg-white px-8 py-5 text-[11px] font-bold uppercase tracking-[0.2em] text-black shadow-xl transition hover:-translate-y-1"><Plus size={18} />New Synthesis</a>
-              <button type="button" onClick={() => globalThis.location.assign("/connections")} className="rounded-2xl border border-white/20 px-8 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-white transition hover:bg-white/10">Parallel Synthesis</button>
+            <div className="flex w-full shrink-0 flex-col gap-4 lg:w-auto">
+              <a href="/create" className="group relative inline-flex items-center justify-center gap-3 overflow-hidden rounded-2xl bg-white px-10 py-6 text-[13px] font-bold uppercase tracking-[0.2em] text-black shadow-[0_20px_50px_rgba(255,255,255,0.15)] transition-all hover:-translate-y-2">
+                <Plus size={18} /> New Synthesis
+              </a>
+              <button type="button" onClick={() => globalThis.location.assign("/connections")} className="inline-flex items-center justify-center gap-3 rounded-2xl border border-white/20 bg-transparent px-10 py-4 text-[11px] font-bold uppercase tracking-[0.2em] text-white transition-all hover:border-white/40 hover:bg-white/10">
+                <Users size={16} className="text-indigo-400" /> Parallel Synthesis
+              </button>
             </div>
           </div>
-          <div className="mt-10 grid gap-4 sm:grid-cols-3">
-            {[["Active Syntheses", stats.active], ["Connected Rooms", stats.rooms], ["Linked Signals", stats.signals]].map(([label, value]) => (
-              <div key={String(label)} className="rounded-2xl border border-white/10 bg-white/5 p-5"><p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gray-500">{label}</p><p className="mt-3 text-4xl font-bold tracking-tight">{value}</p></div>
-            ))}
+
+          <div className="relative z-10 mt-12 grid grid-cols-1 gap-6 lg:grid-cols-4">
+            <div className="grid grid-cols-3 gap-4 lg:col-span-3">
+              {[
+                ["Active Syntheses", stats.active, Activity],
+                ["Connected Rooms", stats.rooms, FolderOpen],
+                ["Total Signals", stats.signals, Activity],
+              ].map(([label, value, Icon]) => (
+                <div key={String(label)} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/5 p-5">
+                  <div className="absolute inset-0 bg-canvas-primary/5 opacity-0 transition-opacity group-hover:opacity-100" />
+                  <p className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-gray-500">
+                    <Icon size={12} /> {String(label)}
+                  </p>
+                  <p className="text-3xl font-bold tabular-nums tracking-tighter md:text-4xl">{String(value)}</p>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (isAnalyzing) return;
+                setIsAnalyzing(true);
+                globalThis.setTimeout(() => setIsAnalyzing(false), 2000);
+              }}
+              className={`flex h-full flex-col items-center justify-center gap-3 rounded-2xl border p-6 transition-all ${
+                isAnalyzing
+                  ? "border-canvas-primary/30 bg-canvas-primary/20 text-canvas-primary/70"
+                  : "border-canvas-primary/30 bg-white/5 text-gray-400 hover:bg-canvas-primary/10 hover:text-white"
+              }`}
+            >
+              <RefreshCw size={24} className={isAnalyzing ? "animate-spin" : "transition-transform duration-700"} />
+              <span className="text-center text-[10px] font-bold uppercase tracking-widest">
+                {isAnalyzing ? "Analyzing..." : "Trigger Real-time Analysis"}
+              </span>
+            </button>
           </div>
         </section>
 
-        <div className="mt-8 grid gap-3 rounded-3xl border border-white/5 bg-white/[0.02] p-4 md:grid-cols-[minmax(0,1fr)_auto_auto]">
-          <label className="flex items-center gap-3 rounded-2xl border border-white/5 px-4"><Search size={15} className="text-gray-500" /><input value={search} onChange={(event) => setSearch(event.currentTarget.value)} placeholder="Search threads..." className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-gray-600" /></label>
-          <select value={mood} onChange={(event) => setMood(event.currentTarget.value)} className="rounded-2xl border border-white/5 bg-transparent px-4 text-xs uppercase text-gray-400"><option value="all" className="bg-[#111]">All moods</option>{moods.map((value) => <option key={value} value={value} className="bg-[#111]">{value}</option>)}</select>
-          <select value={visibility} onChange={(event) => setVisibility(event.currentTarget.value)} className="rounded-2xl border border-white/5 bg-transparent px-4 text-xs uppercase text-gray-400"><option value="all" className="bg-[#111]">All visibility</option><option value="private" className="bg-[#111]">Private</option><option value="public" className="bg-[#111]">Public</option><option value="vault" className="bg-[#111]">Vault</option></select>
-        </div>
+        <section>
+          <div className="relative">
+            <label className="flex items-center rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-5">
+              <Search size={20} className="mr-4 text-gray-700" />
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.currentTarget.value)}
+                placeholder="Search threads, patterns, or themes..."
+                className="w-full bg-transparent font-serif text-lg italic text-white outline-none placeholder:text-gray-700"
+              />
+            </label>
+          </div>
+        </section>
 
-        {error && <p role="alert" className="mt-6 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>}
-        <div className="mt-8 grid gap-5 md:grid-cols-2">
-          {filtered.map((thread) => (
-            <article key={thread.id} className="group rounded-[2rem] border border-white/5 bg-[#0d0d0d] p-6 transition hover:border-canvas-primary/30">
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-2 text-[9px] font-bold uppercase tracking-widest text-gray-500">
-                  <span className="text-canvas-primary">{thread.mood}</span>
-                  {thread.format && <span>{thread.format}</span>}
-                  {thread.isVault && <span className="flex items-center gap-1 text-amber-300"><Lock size={10} />Vault</span>}
-                  {!thread.isPublic && !thread.isVault && <span>Private</span>}
-                  {thread.isPublic && <span className="text-emerald-300">Public</span>}
-                </div>
-                <div className="flex gap-2">
-                  <button type="button" aria-label={thread.isFavorited ? "Remove favorite" : "Favorite"} onClick={() => void updateThread(thread, { isFavorited: !thread.isFavorited })} className={thread.isFavorited ? "text-amber-300" : "text-gray-600"}><Heart size={16} fill={thread.isFavorited ? "currentColor" : "none"} /></button>
-                  <button type="button" aria-label={thread.isPinned ? "Unpin" : "Pin"} onClick={() => void updateThread(thread, { isPinned: !thread.isPinned })} className={thread.isPinned ? "text-cyan-300" : "text-gray-600"}><Star size={16} fill={thread.isPinned ? "currentColor" : "none"} /></button>
-                  <button type="button" aria-label="Archive" onClick={() => void updateThread(thread, { isArchived: true })} className="text-gray-600 hover:text-gray-300"><Archive size={16} /></button>
-                </div>
+        <section className="space-y-4">
+          <div className="rounded-[2rem] border border-white/10 bg-white/[0.02] p-5 md:p-6">
+            <div className="mb-4 flex flex-col items-start justify-between gap-4 border-b border-white/10 pb-4 md:flex-row md:items-center">
+              <h3 className="text-lg font-bold">Generative Mood Filter</h3>
+              <label className="flex w-full items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-3 py-2 md:w-64">
+                <Lightbulb size={14} className="text-canvas-primary/60" />
+                <input
+                  value={customMood}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    setCustomMood(value);
+                    setMood(value.trim() ? value.trim().toLowerCase() : "all");
+                  }}
+                  placeholder="Custom mood..."
+                  className="w-full bg-transparent font-mono text-sm text-white outline-none placeholder:text-gray-500"
+                />
+              </label>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => { setMood("all"); setCustomMood(""); }} className={`rounded-full border px-4 py-2 text-[10px] font-bold uppercase tracking-widest ${mood === "all" ? "border-canvas-primary/40 bg-canvas-primary/15 text-canvas-primary" : "border-white/10 bg-white/[0.03] text-gray-500"}`}>All</button>
+              {coreMoods.map((option) => (
+                <button key={option.id} type="button" onClick={() => { setMood(option.id); setCustomMood(""); }} className={`rounded-full border px-4 py-2 text-[10px] font-bold uppercase tracking-widest ${mood === option.id ? "border-canvas-primary/40 bg-canvas-primary/15 text-canvas-primary" : "border-white/10 bg-white/[0.03] text-gray-500"}`}>{option.label}</button>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-[2rem] border border-white/10 bg-white/[0.02] p-5 md:p-6">
+            <h3 className="mb-4 border-b border-white/10 pb-4 text-lg font-bold">Visibility</h3>
+            <div className="flex gap-2">
+              {["all", "public", "private", "vault"].map((option) => (
+                <button key={option} type="button" onClick={() => setVisibility(option)} className={`rounded-full border px-4 py-2 text-[10px] font-bold uppercase tracking-widest ${visibility === option ? "border-canvas-primary/40 bg-canvas-primary/15 text-canvas-primary" : "border-white/10 bg-white/[0.03] text-gray-500"}`}>{option}</button>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {error && <p role="alert" className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>}
+
+        <section className="space-y-4">
+          <div className="rounded-[2rem] border border-white/10 bg-white/[0.02] p-5 md:p-6">
+            <div className="flex items-center justify-between border-b border-white/10 pb-4">
+              <div>
+                <h2 className="flex items-center gap-3 text-2xl font-bold tracking-tight">
+                  <Activity size={24} className="text-gray-700" /> Active Patterns
+                </h2>
+                <p className="mt-1 text-sm italic text-gray-400">
+                  {filtered.length} {filtered.length === 1 ? "thread" : "threads"} matching your filters
+                </p>
               </div>
-              <a href={`/threads/${encodeURIComponent(thread.id)}`} className="block">
-                <h2 className="mt-5 text-2xl font-bold tracking-tight group-hover:text-canvas-primary">{thread.title}</h2>
-                {thread.thesis && <p className="mt-3 font-serif text-lg italic text-gray-400">{thread.thesis}</p>}
-                <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-gray-500">{thread.description}</p>
-                <div className="mt-6 flex items-center justify-between border-t border-white/5 pt-5 text-[9px] font-bold uppercase tracking-widest text-gray-600"><span>{thread.itemIds.length} signals</span><span>{thread.synthesisScore}% resonance</span></div>
-              </a>
-            </article>
-          ))}
-          {!error && filtered.length === 0 && <div className="col-span-full rounded-[2rem] border border-dashed border-white/10 px-6 py-16 text-center font-serif text-lg italic text-gray-400">No threads match this signal. Start one from the Create Hub.</div>}
-        </div>
+              <span className="hidden items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-gray-600 md:flex">
+                <ArrowRight size={12} className="text-canvas-primary" /> {filtered.length} results
+              </span>
+            </div>
+
+            {filtered.length === 0 ? (
+              <div className="mt-6 flex min-h-[260px] flex-col items-center justify-center rounded-[1.75rem] border border-dashed border-white/10 bg-white/[0.02] px-6 text-center">
+                <Lightbulb size={20} className="mb-4 text-white" />
+                <h3 className="text-xl font-bold">No active patterns</h3>
+                <p className="mt-2 max-w-md text-sm italic text-gray-400">
+                  Adjust your filters or start a new synthesis from the Create Hub.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-2 pb-6">
+                {filtered.map((thread) => {
+                  const hex = moodColors[thread.mood] ?? moodColors.focus;
+                  const moodLabel = coreMoods.find((option) => option.id === thread.mood)?.label ?? thread.mood;
+                  return (
+                    <article
+                      key={thread.id}
+                      className="relative flex h-[380px] max-w-[350px] min-w-[85vw] shrink-0 snap-start flex-col overflow-hidden rounded-[2.5rem] border border-white/5 text-white transition-all duration-300 hover:border-white/20 md:min-w-[280px] lg:min-w-[320px]"
+                      style={{ boxShadow: `0 20px 60px ${hex}33` }}
+                      onClick={() => {
+                        if (!thread.isVault) {
+                          globalThis.location.assign(`/threads/${encodeURIComponent(thread.id)}`);
+                        }
+                      }}
+                    >
+                      <div className="absolute inset-0">
+                        {thread.coverImage
+                          ? <img src={thread.coverImage} alt="" className="h-full w-full object-cover opacity-40 transition-opacity group-hover:opacity-60" />
+                          : <div className="h-full w-full opacity-30" style={{ background: `linear-gradient(135deg, ${hex}22, transparent)` }} />}
+                        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/40 to-black/80" />
+                        {thread.isVault && (
+                          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-gradient-to-b from-black/20 to-black/80">
+                            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-indigo-400/40 bg-indigo-500/20">
+                              <Lock size={32} className="text-indigo-400" />
+                            </div>
+                            <p className="text-sm font-semibold">Click to Unlock</p>
+                            <p className="text-xs text-gray-400">Private Vault</p>
+                          </div>
+                        )}
+                      </div>
+                      <div className={`relative z-10 flex h-full flex-col justify-between p-6 md:p-7 ${thread.isVault ? "opacity-40" : ""}`}>
+                        <div className="mb-4 flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="h-2 w-2 animate-pulse rounded-full" style={{ backgroundColor: hex }} />
+                            <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[9px] font-bold uppercase tracking-[0.2em] text-gray-400">
+                              {thread.isVault ? "Vault" : thread.isPublic ? "Public" : "Private"}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <button type="button" aria-label="Favorite" onClick={(event) => { event.stopPropagation(); void updateThread(thread, { isFavorited: !thread.isFavorited }); }} className={`flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-md ${thread.isFavorited ? "border-amber-500/40 bg-amber-500/10 text-amber-500" : "border-white/10 bg-black/50 text-gray-400"}`}><Heart size={14} fill={thread.isFavorited ? "currentColor" : "none"} /></button>
+                            <button type="button" aria-label="Pin" onClick={(event) => { event.stopPropagation(); void updateThread(thread, { isPinned: !thread.isPinned }); }} className={`flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-md ${thread.isPinned ? "border-blue-500/40 bg-blue-500/10 text-blue-500" : "border-white/10 bg-black/50 text-gray-400"}`}><Pin size={14} fill={thread.isPinned ? "currentColor" : "none"} /></button>
+                            <button type="button" aria-label="Archive" onClick={(event) => { event.stopPropagation(); void updateThread(thread, { isArchived: true }); }} className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-black/50 text-gray-400"><Archive size={14} /></button>
+                            <button type="button" aria-label="Delete" onClick={(event) => { event.stopPropagation(); void removeThread(thread); }} className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-black/50 text-gray-600 hover:text-red-400"><Trash2 size={14} /></button>
+                          </div>
+                        </div>
+                        <div className="mb-6 flex-1">
+                          <h3 className="mb-3 line-clamp-3 text-xl font-bold tracking-tight md:text-2xl">{thread.title}</h3>
+                          <p className="line-clamp-2 font-serif text-sm italic leading-relaxed text-gray-300">"{thread.description}"</p>
+                        </div>
+                        <div className="mb-6 flex items-center justify-between border-t border-white/10 pb-6">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="flex items-center gap-1.5 rounded-lg px-3 py-1 text-[8px] font-bold uppercase tracking-[0.15em]" style={{ backgroundColor: `${hex}22`, border: `1px solid ${hex}44`, color: hex }}>
+                              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: hex }} /> {moodLabel}
+                            </span>
+                            {thread.format && <span className="rounded-lg border border-white/10 bg-white/5 px-3 py-1 text-[8px] font-bold uppercase tracking-[0.15em] text-gray-400">{thread.format}</span>}
+                            <span className="rounded-lg border border-white/10 bg-white/10 px-3 py-1 text-[8px] font-bold uppercase tracking-[0.15em]">{thread.itemIds.length} Signals</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[8px] font-bold uppercase tracking-[0.15em] text-gray-500">Rooms</span>
+                            <div className="flex -space-x-2">
+                              {thread.sourceRoomIds.slice(0, 3).map((roomId) => (
+                                <span key={roomId} className="flex h-5 w-5 items-center justify-center rounded-full border border-black/40 bg-white/15 text-[6px] font-bold text-white">{roomId.slice(0, 1).toUpperCase()}</span>
+                              ))}
+                            </div>
+                          </div>
+                          <a href={`/threads/${encodeURIComponent(thread.id)}`} onClick={(event) => event.stopPropagation()} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-gray-500 hover:border-canvas-primary hover:bg-canvas-primary hover:text-black">
+                            <ExternalLink size={12} />
+                          </a>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
       </div>
     </main>
   );
