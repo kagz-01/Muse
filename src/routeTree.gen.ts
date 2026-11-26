@@ -42,6 +42,7 @@ import { Route as ProfileUserIdRouteImport } from './routes/profile.$userId'
 import { Route as ProfileEditRouteImport } from './routes/profile.edit'
 import { Route as RoomsIdRouteImport } from './routes/rooms.$id'
 import { Route as ThreadsIdRouteImport } from './routes/threads.$id'
+import { Route as ApiAiAnalyzeRouteImport } from './routes/api/ai/analyze'
 import { Route as ApiAiSocraticRouteImport } from './routes/api/ai/socratic'
 import { Route as ApiAiSuggestEmojiRouteImport } from './routes/api/ai/suggest-emoji'
 import { Route as ApiArtifactsIngestUrlRouteImport } from './routes/api/artifacts/ingest-url'
@@ -252,6 +253,11 @@ const ThreadsIdRoute = ThreadsIdRouteImport.update({
   id: '/$id',
   path: '/$id',
   getParentRoute: () => ThreadsRoute,
+} as any)
+const ApiAiAnalyzeRoute = ApiAiAnalyzeRouteImport.update({
+  id: '/api/ai/analyze',
+  path: '/api/ai/analyze',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAiSocraticRoute = ApiAiSocraticRouteImport.update({
   id: '/api/ai/socratic',
@@ -518,6 +524,7 @@ export interface FileRoutesByFullPath {
   '/profile/edit': typeof ProfileEditRoute
   '/rooms/$id': typeof RoomsIdRouteWithChildren
   '/threads/$id': typeof ThreadsIdRoute
+  '/api/ai/analyze': typeof ApiAiAnalyzeRoute
   '/api/ai/socratic': typeof ApiAiSocraticRoute
   '/api/ai/suggest-emoji': typeof ApiAiSuggestEmojiRoute
   '/api/artifacts/ingest-url': typeof ApiArtifactsIngestUrlRoute
@@ -598,6 +605,7 @@ export interface FileRoutesByTo {
   '/profile/edit': typeof ProfileEditRoute
   '/rooms/$id': typeof RoomsIdRouteWithChildren
   '/threads/$id': typeof ThreadsIdRoute
+  '/api/ai/analyze': typeof ApiAiAnalyzeRoute
   '/api/ai/socratic': typeof ApiAiSocraticRoute
   '/api/ai/suggest-emoji': typeof ApiAiSuggestEmojiRoute
   '/api/artifacts/ingest-url': typeof ApiArtifactsIngestUrlRoute
@@ -679,6 +687,7 @@ export interface FileRoutesById {
   '/profile/edit': typeof ProfileEditRoute
   '/rooms/$id': typeof RoomsIdRouteWithChildren
   '/threads/$id': typeof ThreadsIdRoute
+  '/api/ai/analyze': typeof ApiAiAnalyzeRoute
   '/api/ai/socratic': typeof ApiAiSocraticRoute
   '/api/ai/suggest-emoji': typeof ApiAiSuggestEmojiRoute
   '/api/artifacts/ingest-url': typeof ApiArtifactsIngestUrlRoute
@@ -761,6 +770,7 @@ export interface FileRouteTypes {
     | '/profile/edit'
     | '/rooms/$id'
     | '/threads/$id'
+    | '/api/ai/analyze'
     | '/api/ai/socratic'
     | '/api/ai/suggest-emoji'
     | '/api/artifacts/ingest-url'
@@ -841,6 +851,7 @@ export interface FileRouteTypes {
     | '/profile/edit'
     | '/rooms/$id'
     | '/threads/$id'
+    | '/api/ai/analyze'
     | '/api/ai/socratic'
     | '/api/ai/suggest-emoji'
     | '/api/artifacts/ingest-url'
@@ -921,6 +932,7 @@ export interface FileRouteTypes {
     | '/profile/edit'
     | '/rooms/$id'
     | '/threads/$id'
+    | '/api/ai/analyze'
     | '/api/ai/socratic'
     | '/api/ai/suggest-emoji'
     | '/api/artifacts/ingest-url'
@@ -997,6 +1009,7 @@ export interface RootRouteChildren {
   ApiRoomsRoute: typeof ApiRoomsRouteWithChildren
   ApiThreadsRoute: typeof ApiThreadsRouteWithChildren
   GreetNameRoute: typeof GreetNameRoute
+  ApiAiAnalyzeRoute: typeof ApiAiAnalyzeRoute
   ApiAiSocraticRoute: typeof ApiAiSocraticRoute
   ApiAiSuggestEmojiRoute: typeof ApiAiSuggestEmojiRoute
   ApiAuth2faRoute: typeof ApiAuth2faRoute
@@ -1260,6 +1273,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/threads/$id'
       preLoaderRoute: typeof ThreadsIdRouteImport
       parentRoute: typeof ThreadsRoute
+    }
+    '/api/ai/analyze': {
+      id: '/api/ai/analyze'
+      path: '/api/ai/analyze'
+      fullPath: '/api/ai/analyze'
+      preLoaderRoute: typeof ApiAiAnalyzeRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/ai/socratic': {
       id: '/api/ai/socratic'
@@ -1784,6 +1804,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiRoomsRoute: ApiRoomsRouteWithChildren,
   ApiThreadsRoute: ApiThreadsRouteWithChildren,
   GreetNameRoute: GreetNameRoute,
+  ApiAiAnalyzeRoute: ApiAiAnalyzeRoute,
   ApiAiSocraticRoute: ApiAiSocraticRoute,
   ApiAiSuggestEmojiRoute: ApiAiSuggestEmojiRoute,
   ApiAuth2faRoute: ApiAuth2faRoute,

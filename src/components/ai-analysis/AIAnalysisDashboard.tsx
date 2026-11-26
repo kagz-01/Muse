@@ -15,9 +15,61 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+type AnalysisResult = {
+  question: string;
+  patterns: Array<{
+    name: string;
+    category: "theme" | "topic" | "sentiment" | "connection";
+    confidence: number;
+  }>;
+  blueprints: Array<{
+    name: string;
+    score: number;
+    reason: string;
+  }>;
+  recommendations: Array<{
+    type: "question" | "suggestion" | "insight" | "warning";
+    title: string;
+    message: string;
+    priority: "low" | "medium" | "high";
+  }>;
+};
+
+function isAnalysisResult(value: unknown): value is AnalysisResult {
+  if (
+    !isRecord(value) ||
+    typeof value.question !== "string" ||
+    !Array.isArray(value.patterns) ||
+    !Array.isArray(value.blueprints) ||
+    !Array.isArray(value.recommendations)
+  ) return false;
+
+  return value.patterns.every((pattern) =>
+    isRecord(pattern) &&
+    typeof pattern.name === "string" &&
+    typeof pattern.category === "string" &&
+    ["theme", "topic", "sentiment", "connection"].includes(pattern.category) &&
+    typeof pattern.confidence === "number"
+  ) && value.blueprints.every((blueprint) =>
+    isRecord(blueprint) &&
+    typeof blueprint.name === "string" &&
+    typeof blueprint.score === "number" &&
+    typeof blueprint.reason === "string"
+  ) && value.recommendations.every((recommendation) =>
+    isRecord(recommendation) &&
+    typeof recommendation.title === "string" &&
+    typeof recommendation.message === "string" &&
+    typeof recommendation.type === "string" &&
+    ["question", "suggestion", "insight", "warning"].includes(recommendation.type) &&
+    typeof recommendation.priority === "string" &&
+    ["low", "medium", "high"].includes(recommendation.priority)
+  );
+}
+
 export default function AIAnalysisDashboard() {
   const [text, setText] = useState("");
   const [question, setQuestion] = useState("");
+  const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState("");
   const [progress, setProgress] = useState(0);
@@ -29,19 +81,16 @@ export default function AIAnalysisDashboard() {
 
     setError("");
     setQuestion("");
+    setAnalysis(null);
     setProgress(0);
     setIsAnalyzing(true);
 
     try {
-      const response = await fetch("/api/ai/socratic", {
+      const response = await fetch("/api/ai/analyze", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userName: "Muse",
-          recentText,
-          contextItems: [],
-        }),
+        body: JSON.stringify({ recentText }),
       });
       const payload: unknown = await response.json();
 
@@ -54,15 +103,12 @@ export default function AIAnalysisDashboard() {
         throw new Error(message);
       }
 
-      if (
-        !isRecord(payload) ||
-        typeof payload.question !== "string" ||
-        !payload.question.trim()
-      ) {
-        throw new Error("The AI service returned no Socratic question.");
+      if (!isAnalysisResult(payload) || !payload.question.trim()) {
+        throw new Error("The AI service returned an invalid analysis response.");
       }
 
-      setQuestion(payload.question.trim());
+      setAnalysis(payload);
+      setQuestion(payload.question);
       setProgress(100);
     } catch (analysisError) {
       setError(
@@ -77,6 +123,7 @@ export default function AIAnalysisDashboard() {
 
   const resetAnalysis = () => {
     setQuestion("");
+    setAnalysis(null);
     setError("");
     setProgress(0);
   };
@@ -92,7 +139,7 @@ export default function AIAnalysisDashboard() {
             <div>
               <h1 className="text-4xl font-bold sm:text-5xl">AI Analysis</h1>
               <p className="mt-2 text-sm text-[var(--muse-muted)] sm:text-base">
-                Explore a reflection with a focused Socratic question
+                Real-time pattern detection and intelligent recommendations
               </p>
             </div>
           </div>
@@ -128,7 +175,7 @@ export default function AIAnalysisDashboard() {
                 {isAnalyzing
                   ? "Muse is exploring the reflection you shared"
                   : question
-                  ? "A question to help you examine the thought further"
+                  ? "Patterns, frameworks, and next steps are ready"
                   : "Share a reflection to begin"}
               </p>
             </div>
@@ -160,7 +207,7 @@ export default function AIAnalysisDashboard() {
 
           {!isAnalyzing && !question && !error && (
             <p className="py-3 text-center text-sm text-[var(--muse-muted)]">
-              Add a reflection below to generate a Socratic question
+              Add a reflection below to discover patterns and possible frameworks
             </p>
           )}
         </section>
@@ -215,6 +262,101 @@ export default function AIAnalysisDashboard() {
           </div>
         </form>
 
+        {analysis && (
+          <section className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-3">
+            <div className="rounded-2xl border border-[var(--muse-border)] bg-[var(--muse-surface)] p-6">
+              <div className="mb-4 flex items-center gap-2">
+                <Sparkles size={20} className="text-[var(--muse-accent)]" />
+                <h2 className="font-semibold">Patterns Found</h2>
+              </div>
+              <p className="mb-3 text-3xl font-bold">{analysis.patterns.length}</p>
+              <div className="space-y-3">
+                {analysis.patterns.length > 0
+                  ? analysis.patterns.map((pattern) => (
+                    <div key={`${pattern.category}-${pattern.name}`} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="text-[var(--muse-muted)]">{pattern.name}</span>
+                        <span className="font-medium text-[var(--muse-accent)]">
+                          {pattern.confidence}%
+                        </span>
+                      </div>
+                      <p className="text-[10px] capitalize text-[var(--muse-muted)]">
+                        {pattern.category}
+                      </p>
+                      <div className="h-1 overflow-hidden rounded-full bg-[var(--muse-bg)]">
+                        <div
+                          className="h-full bg-[var(--muse-accent)]"
+                          style={{ width: `${pattern.confidence}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))
+                  : <p className="text-xs text-[var(--muse-muted)]">No clear patterns surfaced in this reflection.</p>}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-[var(--muse-border)] bg-[var(--muse-surface)] p-6">
+              <div className="mb-4 flex items-center gap-2">
+                <Brain size={20} className="text-purple-400" />
+                <h2 className="font-semibold">Blueprints Matched</h2>
+              </div>
+              <p className="mb-3 text-3xl font-bold">{analysis.blueprints.length}</p>
+              <div className="space-y-3">
+                {analysis.blueprints.length > 0
+                  ? analysis.blueprints.map((blueprint) => (
+                    <div key={blueprint.name} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-medium text-[var(--muse-muted)]">
+                          {blueprint.name}
+                        </span>
+                        <span className="font-bold text-[var(--muse-accent)]">
+                          {blueprint.score}%
+                        </span>
+                      </div>
+                      <p className="text-[11px] leading-relaxed text-[var(--muse-muted)]">
+                        {blueprint.reason}
+                      </p>
+                    </div>
+                  ))
+                  : <p className="text-xs text-[var(--muse-muted)]">No clear framework emerged from this reflection.</p>}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-[var(--muse-border)] bg-[var(--muse-surface)] p-6">
+              <div className="mb-4 flex items-center gap-2">
+                <Sparkles size={20} className="text-amber-400" />
+                <h2 className="font-semibold">AI Insights</h2>
+              </div>
+              <p className="mb-3 text-3xl font-bold">{analysis.recommendations.length}</p>
+              <div className="space-y-3">
+                {analysis.recommendations.length > 0
+                  ? analysis.recommendations.map((recommendation) => (
+                    <div key={recommendation.title} className="flex gap-2 text-xs">
+                      <span
+                        className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+                          recommendation.priority === "high"
+                            ? "bg-red-500"
+                            : recommendation.priority === "medium"
+                            ? "bg-yellow-500"
+                            : "bg-green-500"
+                        }`}
+                      />
+                      <div>
+                        <p className="font-medium text-[var(--muse-text)]">
+                          {recommendation.title}
+                        </p>
+                        <p className="mt-1 leading-relaxed text-[var(--muse-muted)]">
+                          {recommendation.message}
+                        </p>
+                      </div>
+                    </div>
+                  ))
+                  : <p className="text-xs text-[var(--muse-muted)]">No recommendations were returned.</p>}
+              </div>
+            </div>
+          </section>
+        )}
+
         {question && (
           <section className="mb-8 rounded-2xl border border-[var(--muse-border)] bg-[var(--muse-surface)] p-6 sm:p-8">
             <div className="mb-4 flex items-center gap-2">
@@ -235,15 +377,15 @@ export default function AIAnalysisDashboard() {
               <ul className="space-y-2 text-sm text-[var(--muse-muted)]">
                 <li className="flex gap-2">
                   <span className="text-[var(--muse-accent)]">•</span>
-                  <span>Your reflection is sent to Muse’s Socratic guide for analysis.</span>
+                  <span>Your reflection is sent to the configured AI provider for analysis.</span>
                 </li>
                 <li className="flex gap-2">
                   <span className="text-[var(--muse-accent)]">•</span>
-                  <span>The response is one focused question to encourage deeper reflection.</span>
+                  <span>Muse returns patterns, possible frameworks, recommendations, and one focused Socratic question.</span>
                 </li>
                 <li className="flex gap-2">
                   <span className="text-[var(--muse-accent)]">•</span>
-                  <span>Pattern maps, blueprint matches, and collaborator recommendations are not available in this TanStack flow yet.</span>
+                  <span>Suggestions use only this reflection; saved activity and collaborator profiles are not searched.</span>
                 </li>
               </ul>
             </div>
