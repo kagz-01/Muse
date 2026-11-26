@@ -8,9 +8,9 @@ import {
   MessageSquare,
   Network,
   Plus,
-  Sparkles,
   Users,
 } from "lucide-react";
+import WisdomMap from "../components/connections/WisdomMap";
 
 type CommunityTab = "Discover" | "Network" | "Collab";
 
@@ -386,7 +386,6 @@ function ConnectionsPage() {
   );
 
   const hasPublicThemes = stream.some((entry) => entry.tags.length > 0);
-  const themeCountLabel = hasPublicThemes ? "public signal" : "active circle";
   const selectTheme = (theme: string | null) => {
     if (hasPublicThemes) {
       setSelectedTheme(theme);
@@ -599,21 +598,8 @@ function ConnectionsPage() {
                   {selectedTheme ? `No public thoughts are tagged ${selectedTheme}.` : "The public thought stream is quiet."}
                 </p>
               )
-            ) : themes.length > 0 ? (
-              <div className="grid min-h-64 gap-4 rounded-3xl border border-white/10 bg-white/[0.02] p-6 sm:grid-cols-2 lg:grid-cols-3">
-                {themes.map(([theme, count], index) => (
-                  <button key={theme} type="button" onClick={() => selectTheme(theme)} className="relative flex min-h-36 flex-col justify-between overflow-hidden rounded-2xl border border-indigo-400/15 bg-indigo-500/[0.04] p-5 text-left hover:border-indigo-300/40">
-                    <span className="absolute -right-4 -top-8 text-8xl font-serif text-indigo-400/10">{index + 1}</span>
-                    <Sparkles size={18} className="text-indigo-300" />
-                    <span className="relative">
-                      <span className="block font-semibold">{theme}</span>
-                      <span className="mt-1 block text-xs text-gray-500">{count} {themeCountLabel}{count === 1 ? "" : "s"}</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
             ) : (
-              <p className="rounded-3xl border border-dashed border-white/10 px-6 py-12 text-center font-serif italic text-gray-500">Themes will emerge as public thoughts and circles grow.</p>
+              <WisdomMap onEnterLedger={selectTheme} />
             )}
           </section>
         ) : activeTab === "Network" ? (
