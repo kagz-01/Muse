@@ -1,12 +1,35 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Archive, BookOpen, Heart, Plus, Search, Star } from "lucide-react";
+import {
+  Archive,
+  BarChart3,
+  BookOpen,
+  Globe,
+  Heart,
+  Lightbulb,
+  Lock,
+  Plus,
+  Pin,
+  Search,
+  Sparkles,
+  Star,
+  Trash2,
+  Zap,
+} from "lucide-react";
 import type { MuseJournalEntry } from "../server/journal";
 import { readDemoArray, toDemoJournalEntry } from "../utils/demo-storage";
 
 export const Route = createFileRoute("/journal")({ component: JournalPage });
 
 const moods = ["reflective", "grounded", "charged", "anxious", "custom"];
+
+const moodStyles: Record<string, { label: string; hex: string }> = {
+  reflective: { label: "Reflective", hex: "#8b5cf6" },
+  grounded: { label: "Grounded", hex: "#10b981" },
+  charged: { label: "Charged", hex: "#06b6d4" },
+  anxious: { label: "Anxious", hex: "#f43f5e" },
+  custom: { label: "Custom", hex: "#6b7280" },
+};
 
 function demoEntryRecord(entry: MuseJournalEntry) {
   return {
@@ -36,6 +59,11 @@ function JournalPage() {
   const [moodFilter, setMoodFilter] = useState("all");
   const [visibilityFilter, setVisibilityFilter] = useState("all");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [filterType, setFilterType] = useState<
+    "all" | "reflections" | "synthesis"
+  >("all");
+  const [showHeatmap, setShowHeatmap] = useState(false);
+  const [customFilterInput, setCustomFilterInput] = useState("");
   const [error, setError] = useState("");
   const [isDemo, setIsDemo] = useState(false);
 
@@ -85,11 +113,20 @@ function JournalPage() {
       if (moodFilter !== "all" && entry.mood !== moodFilter) return false;
       if (visibilityFilter === "public" && !entry.isPublic) return false;
       if (visibilityFilter === "private" && entry.isPublic) return false;
+      if (filterType === "synthesis" && entry.synthesizedContext === null) return false;
+      if (filterType === "reflections" && entry.synthesizedContext !== null) return false;
       if (query && !entry.rawThought.toLowerCase().includes(query) &&
         !entry.tags.some((tag) => tag.toLowerCase().includes(query))) return false;
       return true;
     });
-  }, [entries, favoritesOnly, moodFilter, search, visibilityFilter]);
+  }, [
+    entries,
+    favoritesOnly,
+    filterType,
+    moodFilter,
+    search,
+    visibilityFilter,
+  ]);
 
   const createEntry = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -202,33 +239,313 @@ function JournalPage() {
           </form>
         </section>
 
-        <div className="mt-8 grid gap-3 rounded-3xl border border-white/5 bg-white/[0.02] p-4 md:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
-          <label className="flex items-center gap-3 rounded-2xl border border-white/5 px-4">
-            <Search size={15} className="text-gray-500" />
-            <input value={search} onChange={(event) => setSearch(event.currentTarget.value)} placeholder="Search reflections..." className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-gray-600" />
+        <div className="mt-8 space-y-6 px-0 md:px-1">
+          <label className="flex max-w-2xl items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-5 font-serif italic">
+            <Search size={20} className="text-gray-600" />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.currentTarget.value)}
+              placeholder="Search raw thoughts, patterns, depths..."
+              className="w-full bg-transparent text-lg text-white outline-none placeholder:text-gray-700"
+            />
           </label>
-          <select value={moodFilter} onChange={(event) => setMoodFilter(event.currentTarget.value)} className="rounded-2xl border border-white/5 bg-transparent px-4 text-xs uppercase text-gray-400"><option value="all" className="bg-[#111]">All moods</option>{moods.map((value) => <option key={value} value={value} className="bg-[#111]">{value}</option>)}</select>
-          <select value={visibilityFilter} onChange={(event) => setVisibilityFilter(event.currentTarget.value)} className="rounded-2xl border border-white/5 bg-transparent px-4 text-xs uppercase text-gray-400"><option value="all" className="bg-[#111]">All visibility</option><option value="private" className="bg-[#111]">Private</option><option value="public" className="bg-[#111]">Public</option></select>
-          <button type="button" aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly((value) => !value)} className={`flex h-12 items-center gap-2 rounded-2xl border px-4 text-xs uppercase ${favoritesOnly ? "border-amber-400/30 bg-amber-400/10 text-amber-300" : "border-white/5 text-gray-400"}`}><Heart size={14} />Favorites</button>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {([
+              ["all", "All", null],
+              ["public", "Public", Globe],
+              ["private", "Private", Lock],
+            ] as const).map(([value, label, Icon]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setVisibilityFilter(value)}
+                className={`flex items-center gap-2 rounded-full border px-4 py-2.5 text-[11px] font-bold uppercase tracking-widest transition-all ${
+                  visibilityFilter === value
+                    ? "border-canvas-primary/50 bg-canvas-primary/20 text-canvas-primary"
+                    : "border-white/10 bg-white/5 text-gray-500 hover:border-white/25"
+                }`}
+              >
+                {Icon && <Icon size={12} />} {label}
+              </button>
+            ))}
+            <span className="h-6 w-px bg-white/5" />
+            <button
+              type="button"
+              aria-pressed={favoritesOnly}
+              onClick={() => setFavoritesOnly((value) => !value)}
+              className={`flex items-center gap-2 rounded-full border px-4 py-2.5 text-[11px] font-bold uppercase tracking-widest transition-all ${
+                favoritesOnly
+                  ? "border-amber-500/40 bg-amber-500/20 text-amber-400"
+                  : "border-white/10 bg-white/5 text-gray-500"
+              }`}
+            >
+              <Star size={12} /> Favorites
+            </button>
+            <button
+              type="button"
+              aria-pressed={showHeatmap}
+              onClick={() => setShowHeatmap((value) => !value)}
+              className={`flex items-center gap-2 rounded-full border px-4 py-2.5 text-[11px] font-bold uppercase tracking-widest transition-all ${
+                showHeatmap
+                  ? "border-emerald-500/40 bg-emerald-500/20 text-emerald-400"
+                  : "border-white/10 bg-white/5 text-gray-500"
+              }`}
+            >
+              <BarChart3 size={12} /> Heatmap
+            </button>
+            <span className="h-6 w-px bg-white/5" />
+            {([
+              ["reflections", "Reflections", BookOpen],
+              ["synthesis", "Synthesis", Zap],
+            ] as const).map(([value, label, Icon]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() =>
+                  setFilterType((current) => current === value ? "all" : value)}
+                className={`flex items-center gap-2 rounded-full border px-4 py-2.5 text-[11px] font-bold uppercase tracking-widest transition-all ${
+                  filterType === value
+                    ? "border-blue-500/40 bg-blue-500/20 text-blue-400"
+                    : "border-white/10 bg-white/5 text-gray-500"
+                }`}
+              >
+                <Icon size={12} /> {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMoodFilter("all")}
+              className={`rounded-full border px-4 py-2 text-[10px] font-bold uppercase tracking-widest ${
+                moodFilter === "all"
+                  ? "border-white bg-white text-black"
+                  : "border-white/10 bg-white/5 text-gray-500"
+              }`}
+            >
+              All Moods
+            </button>
+            {moods.filter((value) => value !== "custom").map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() =>
+                  setMoodFilter((current) => current === value ? "all" : value)}
+                className={`rounded-full border px-4 py-2 text-[10px] font-bold uppercase tracking-widest ${
+                  moodFilter === value
+                    ? "border-white bg-white text-black"
+                    : "border-white/10 bg-white/5 text-gray-500"
+                }`}
+              >
+                {moodStyles[value].label}
+              </button>
+            ))}
+            <label className="flex w-48 items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-3 py-2">
+              <Sparkles size={14} className="text-violet-400/60" />
+              <input
+                value={customFilterInput}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  setCustomFilterInput(value);
+                  setMoodFilter(value.trim() || "all");
+                }}
+                placeholder="Custom mood..."
+                className="w-full bg-transparent font-mono text-sm text-white outline-none placeholder:text-gray-500"
+              />
+            </label>
+          </div>
+
+          {showHeatmap && (
+            <div className="rounded-2xl border border-emerald-500/10 bg-emerald-500/[0.03] p-4">
+              <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-emerald-400">
+                <BarChart3 size={12} /> Reflection heatmap
+              </div>
+              <div className="grid grid-cols-7 gap-2">
+                {Array.from({ length: 21 }, (_, index) => (
+                  <span
+                    key={index}
+                    className={`h-3 rounded-sm ${
+                      (index + entries.length) % 4 === 0
+                        ? "bg-emerald-400/70"
+                        : (index + entries.length) % 3 === 0
+                        ? "bg-emerald-400/35"
+                        : "bg-white/5"
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {error && <p role="alert" className="mt-6 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>}
-        <div className="mt-8 grid gap-4 md:grid-cols-2">
+        <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {filteredEntries.map((entry) => (
-            <article key={entry.id} className="group rounded-[2rem] border border-white/5 bg-[#0d0d0d] p-6 transition hover:border-violet-500/30">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-violet-400">{entry.mood ?? "reflective"} · {entry.isPublic ? "Public" : "Private"}</span>
-                <div className="flex gap-2">
-                  <button type="button" aria-label={entry.isFavorited ? "Remove favorite" : "Favorite"} onClick={() => void updateEntry(entry, { isFavorited: !entry.isFavorited }).catch((updateError) => setError(updateError instanceof Error ? updateError.message : String(updateError)))} className={entry.isFavorited ? "text-amber-300" : "text-gray-600"}><Heart size={16} fill={entry.isFavorited ? "currentColor" : "none"} /></button>
-                  <button type="button" aria-label={entry.isPinned ? "Unpin" : "Pin"} onClick={() => void updateEntry(entry, { isPinned: !entry.isPinned }).catch((updateError) => setError(updateError instanceof Error ? updateError.message : String(updateError)))} className={entry.isPinned ? "text-cyan-300" : "text-gray-600"}><Star size={16} fill={entry.isPinned ? "currentColor" : "none"} /></button>
-                  <button type="button" aria-label="Archive" onClick={() => void updateEntry(entry, { isArchived: true }).catch((updateError) => setError(updateError instanceof Error ? updateError.message : String(updateError)))} className="text-gray-600 hover:text-gray-300"><Archive size={16} /></button>
-                </div>
-              </div>
-              <a href={`/journal/${encodeURIComponent(entry.id)}`} className="block">
-                <p className="mt-5 line-clamp-5 font-serif text-lg leading-relaxed text-gray-200">{entry.rawThought}</p>
-                <div className="mt-6 flex items-center justify-between text-[10px] uppercase tracking-widest text-gray-600"><span>{entry.tags.join(" · ") || "No tags"}</span><span className="flex items-center gap-2">Open <BookOpen size={13} /></span></div>
-              </a>
-            </article>
+            (() => {
+              const mood = entry.mood ?? "reflective";
+              const config = moodStyles[mood] ?? moodStyles.reflective;
+              const titleLine = entry.rawThought.trim().split(/\r?\n/, 1)[0] || "Untitled";
+              const title = titleLine.length > 60
+                ? `${titleLine.slice(0, 57)}…`
+                : titleLine;
+              const wordCount = entry.rawThought.trim()
+                .split(/\s+/)
+                .filter(Boolean).length;
+              return (
+                <article
+                  key={entry.id}
+                  className="group relative flex h-full min-h-[300px] cursor-pointer flex-col overflow-hidden rounded-[2.5rem] border p-8 shadow-xl transition-all duration-300 hover:scale-[1.02] hover:shadow-2xl"
+                  style={{
+                    backgroundColor: `${config.hex}15`,
+                    borderColor: `${config.hex}44`,
+                    backgroundImage: `linear-gradient(135deg, ${config.hex}22 0%, ${config.hex}11 100%)`,
+                  }}
+                  onClick={() =>
+                    globalThis.location.assign(`/journal/${encodeURIComponent(entry.id)}`)}
+                >
+                  <div
+                    className="pointer-events-none absolute inset-0 opacity-0 transition-opacity group-hover:opacity-20"
+                    style={{
+                      background: `radial-gradient(circle at 30% 30%, ${config.hex}33)`,
+                    }}
+                  />
+                  <div className="relative z-10 flex h-full flex-col">
+                    <div className="mb-4 flex items-start justify-between">
+                      <div>
+                        <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.2em] text-gray-400">
+                          {config.label}
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <p className="text-[9px] font-bold uppercase tracking-[0.2em] opacity-60">
+                            {entry.isPublic ? "Public" : "Private"}
+                          </p>
+                          {entry.synthesizedContext !== null && (
+                            <>
+                              <span className="text-gray-600">•</span>
+                              <Zap size={10} className="text-orange-400" />
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label={entry.isFavorited ? "Remove favorite" : "Favorite"}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void updateEntry(entry, { isFavorited: !entry.isFavorited });
+                          }}
+                          className={`flex h-8 w-8 items-center justify-center rounded-full transition-all ${
+                            entry.isFavorited
+                              ? "bg-amber-500/10 text-amber-500"
+                              : "text-gray-500 hover:bg-white/10 hover:text-white"
+                          }`}
+                        >
+                          <Star size={14} fill={entry.isFavorited ? "currentColor" : "none"} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={entry.isPinned ? "Unpin" : "Pin"}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void updateEntry(entry, { isPinned: !entry.isPinned });
+                          }}
+                          className={`flex h-8 w-8 items-center justify-center rounded-full transition-all ${
+                            entry.isPinned
+                              ? "bg-blue-500/10 text-blue-500"
+                              : "text-gray-500 hover:bg-white/10 hover:text-white"
+                          }`}
+                        >
+                          <Pin size={14} fill={entry.isPinned ? "currentColor" : "none"} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Archive"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void updateEntry(entry, { isArchived: true });
+                          }}
+                          className="flex h-8 w-8 items-center justify-center rounded-full text-gray-500 hover:bg-white/10 hover:text-white"
+                        >
+                          <Archive size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Delete entry"
+                          onClick={async (event) => {
+                            event.stopPropagation();
+                            if (!confirm("Delete this journal entry?")) return;
+                            try {
+                              if (isDemo) {
+                                const remaining = readDemoArray("muse_journal_v2")
+                                  .filter((item) =>
+                                    !(typeof item === "object" &&
+                                      item !== null &&
+                                      "id" in item &&
+                                      item.id === entry.id)
+                                  );
+                                globalThis.localStorage.setItem(
+                                  "muse_journal_v2",
+                                  JSON.stringify(remaining),
+                                );
+                              } else {
+                                const response = await fetch(
+                                  `/api/journal/${encodeURIComponent(entry.id)}`,
+                                  { method: "DELETE", credentials: "same-origin" },
+                                );
+                                if (!response.ok) {
+                                  throw new Error(await response.text() ||
+                                    "Unable to delete journal entry.");
+                                }
+                              }
+                              setEntries((current) =>
+                                current.filter((item) => item.id !== entry.id)
+                              );
+                            } catch (deleteError) {
+                              setError(
+                                deleteError instanceof Error
+                                  ? deleteError.message
+                                  : String(deleteError),
+                              );
+                            }
+                          }}
+                          className="flex h-8 w-8 items-center justify-center rounded-full text-gray-600 hover:bg-red-500/10 hover:text-red-400"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                    <h3 className="mb-3 line-clamp-2 text-xl font-bold leading-tight tracking-tight text-white">
+                      {title}
+                    </h3>
+                    <p className="mb-auto line-clamp-3 font-serif text-sm italic leading-relaxed text-gray-300 opacity-80">
+                      {entry.rawThought.replace(/\r?\n+/g, " ").trim()}
+                    </p>
+                    <div className="mt-6 border-t border-white/10 pt-6">
+                      <div className="mb-3 flex items-center justify-between">
+                        <span className="text-[10px] font-bold uppercase tracking-widest opacity-70">
+                          {wordCount} words
+                        </span>
+                        <span
+                          className="rounded-full bg-white/10 px-3 py-1 text-[10px] font-bold"
+                          style={{ color: config.hex }}
+                        >
+                          {config.label}
+                        </span>
+                      </div>
+                      {entry.tags.length > 0 && (
+                        <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-widest opacity-60">
+                          <Lightbulb size={12} />
+                          {entry.tags.slice(0, 3).join(", ")}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })()
           ))}
           {!error && filteredEntries.length === 0 && (
             <div className="col-span-full rounded-[2rem] border border-dashed border-white/10 px-6 py-16 text-center">
