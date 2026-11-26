@@ -61,12 +61,13 @@ and recording any intentional differences or blockers.
   remaining registered-account/database and browser interaction verification
   is open.
 - [ ] **Collaboration and insights:** `/connections`, `/streaks`, `/mirror`,
-  `/ai-analysis`. Connections has partial desktop/mobile checks; verify
-  registered DB behavior. Streak DB verification remains open, and Fresh's
-  misleading “Publish to Network” wording needs a final disposition. Mirror's
-  activity stream is currently empty and its theme source differs from Fresh's
-  active-theme signal. AI analysis is wired to the authenticated server helper;
-  verify configured-service and error behavior.
+  `/ai-analysis`. Connections, Streak, Mirror, and AI Analysis routes are
+  ported. Mirror and AI Analysis now carry Fresh's metadata titles/descriptions.
+  AI Analysis is wired to the authenticated server helper. Registered DB
+  verification remains open, Connections/Streak browser checks remain open,
+  media controls remain explicit placeholders, Mirror's activity stream remains
+  empty and theme derivation differs from Fresh's active-theme signal, and
+  Fresh's misleading “Publish to Network” wording needs final disposition.
 
 ### 2. Shared components
 
