@@ -1,3 +1,4 @@
+import type { MuseItem } from "../server/items";
 import type { MuseJournalEntry } from "../server/journal";
 import type { MuseThread } from "../server/threads";
 import { getDemoArraySeed } from "./demo-seeds";
@@ -73,6 +74,27 @@ export function toDemoThread(value: unknown): MuseThread | null {
       : { views: 0, connections: 0 },
     synthesis: value.synthesis ?? null,
     updatedAt: asDate(value.updatedAt),
+  };
+}
+
+export function toDemoItem(value: unknown): MuseItem | null {
+  if (!isRecord(value) || typeof value.id !== "string") return null;
+  return {
+    id: value.id,
+    roomId: typeof value.roomId === "string" ? value.roomId : null,
+    title: asString(value.title, "Untitled Item"),
+    sourceUrl: asString(value.sourceUrl),
+    note: asString(value.note) || null,
+    isPublic: value.isPublic === true,
+    storedContent: asString(value.storedContent) || null,
+    localMediaPath: asString(value.localMediaPath) || null,
+    dataProvenance: isRecord(value.dataProvenance)
+      ? value.dataProvenance
+      : { platform: "Web", integrityHash: "" },
+    createdAt: asDate(value.createdAt),
+    authorId: typeof value.authorId === "string" ? value.authorId : null,
+    authorName: asString(value.authorName) || undefined,
+    authorAvatar: asString(value.authorAvatar) || undefined,
   };
 }
 

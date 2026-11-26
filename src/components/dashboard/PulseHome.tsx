@@ -4,6 +4,12 @@ import type { MuseItem } from "../../server/items";
 import type { MuseJournalEntry } from "../../server/journal";
 import type { MuseRoom } from "../../server/rooms";
 import type { MuseThread } from "../../server/threads";
+import {
+  readDemoArray,
+  toDemoItem,
+  toDemoJournalEntry,
+  toDemoThread,
+} from "../../utils/demo-storage";
 
 interface DashboardUser {
   id: string;
@@ -122,90 +128,24 @@ function journalTitle(entry: MuseJournalEntry): string {
   return title.length > 60 ? `${title.slice(0, 57)}…` : title || "Untitled Entry";
 }
 
-function demoJournalSeeds(): MuseJournalEntry[] {
-  const now = Date.now();
-  const seedEntries = [
-    {
-      id: "demo-j1",
-      rawThought:
-        "The most useful systems are the ones that reduce friction without flattening the human layer. I keep noticing how much trust lives in the small repeatable behaviors we barely name. When I write them down, I can see the architecture behind my own peace.",
-      mood: "reflective",
-      tags: ["systems", "trust", "clarity", "ritual"],
-      age: 2,
-    },
-    {
-      id: "demo-j2",
-      rawThought:
-        "The rituals I keep are not ornamental. They are bridge points between the chaotic world outside and the steadier version of me that shows up when I slow down. A simple page, a consistent cup of tea, a few minutes of silence. These are not extras. They are the infrastructure of attention.",
-      mood: "grounded",
-      tags: ["ritual", "attention", "identity", "reflection"],
-      age: 5,
-    },
-  ];
-  return seedEntries.map((entry) => {
-    const createdAt = new Date(now - entry.age * 24 * 60 * 60 * 1000);
-    return {
-      id: entry.id,
-      userId: "__demo__",
-      threadId: null,
-      rawThought: entry.rawThought,
-      mood: entry.mood,
-      tags: entry.tags,
-      isFavorited: true,
-      isPinned: false,
-      isArchived: false,
-      isPublic: true,
-      synthesizedContext: null,
-      createdAt,
-      updatedAt: createdAt,
-    };
+function readDemoJournalEntries(): MuseJournalEntry[] {
+  return readDemoArray("muse_journal_v2").flatMap((entry) => {
+    const journalEntry = toDemoJournalEntry(entry, "__demo__");
+    return journalEntry ? [journalEntry] : [];
   });
 }
 
-function readDemoJournalEntries(): MuseJournalEntry[] {
-  const stored = globalThis.localStorage.getItem("muse_journal_v2");
-  if (!stored) return demoJournalSeeds();
+function readDemoThreads(): MuseThread[] {
+  return readDemoArray("muse_threads_v2").flatMap((thread) => {
+    const demoThread = toDemoThread(thread);
+    return demoThread ? [demoThread] : [];
+  });
+}
 
-  const entries: unknown = JSON.parse(stored);
-  if (!Array.isArray(entries)) {
-    throw new Error("Saved demo journal data is invalid.");
-  }
-  return entries.flatMap((entry): MuseJournalEntry[] => {
-    if (
-      typeof entry !== "object" || entry === null ||
-      typeof (entry as { id?: unknown }).id !== "string" ||
-      typeof (entry as { body?: unknown }).body !== "string"
-    ) return [];
-    const value = entry as {
-      id: string;
-      body: string;
-      mood?: string;
-      tags?: unknown;
-      isFavorited?: boolean;
-      isPinned?: boolean;
-      isArchived?: boolean;
-      isPublic?: boolean;
-      createdAt?: number;
-      updatedAt?: number;
-    };
-    const createdAt = new Date(value.createdAt ?? Date.now());
-    return [{
-      id: value.id,
-      userId: "__demo__",
-      threadId: null,
-      rawThought: value.body,
-      mood: value.mood ?? "reflective",
-      tags: Array.isArray(value.tags)
-        ? value.tags.filter((tag): tag is string => typeof tag === "string")
-        : [],
-      isFavorited: value.isFavorited === true,
-      isPinned: value.isPinned === true,
-      isArchived: value.isArchived === true,
-      isPublic: value.isPublic === true,
-      synthesizedContext: null,
-      createdAt,
-      updatedAt: new Date(value.updatedAt ?? createdAt.getTime()),
-    }];
+function readDemoItems(): MuseItem[] {
+  return readDemoArray("muse_items_v2").flatMap((item) => {
+    const demoItem = toDemoItem(item);
+    return demoItem ? [demoItem] : [];
   });
 }
 
@@ -304,8 +244,8 @@ export async function loadPulseHomeData(
     isDemo,
     rooms,
     journalEntries: isDemo ? readDemoJournalEntries() : journalEntries,
-    threads,
-    items,
+    threads: isDemo ? readDemoThreads() : threads,
+    items: isDemo ? readDemoItems() : items,
     serviceHealth,
   };
 }

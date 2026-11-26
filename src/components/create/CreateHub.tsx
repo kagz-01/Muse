@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import * as Icons from "lucide-react";
 import CreateRoomModal from "./CreateRoomModal";
 import CreateThreadModal from "./CreateThreadModal";
+import { readDemoArray } from "../../utils/demo-storage";
+import { getDemoArraySeed } from "../../utils/demo-seeds";
 
 interface RoomSummary {
   id: string;
@@ -30,13 +32,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function readStoredArray(key: string): unknown[] {
-  const raw = globalThis.localStorage.getItem(key);
-  if (!raw) return [];
-  const value: unknown = JSON.parse(raw);
-  if (!Array.isArray(value)) {
-    throw new Error(`Saved ${key} data has an invalid format.`);
-  }
-  return value;
+  return readDemoArray(key);
 }
 
 function readLocalRooms(): RoomSummary[] {
@@ -49,9 +45,17 @@ function readLocalRooms(): RoomSummary[] {
 
 function getLocalItemCountByRoom(): Map<string, number> {
   const items = readStoredArray("muse_items_v2");
+  const seededItemIds = new Set(
+    (getDemoArraySeed("muse_items_v2") ?? []).flatMap((item) =>
+      typeof item.id === "string" ? [item.id] : []
+    ),
+  );
   const counts = new Map<string, number>();
   for (const item of items) {
-    if (!isRecord(item) || typeof item.roomId !== "string") continue;
+    if (
+      !isRecord(item) || typeof item.roomId !== "string" ||
+      (typeof item.id === "string" && seededItemIds.has(item.id))
+    ) continue;
     counts.set(item.roomId, (counts.get(item.roomId) ?? 0) + 1);
   }
   return counts;

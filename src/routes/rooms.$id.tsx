@@ -4,6 +4,7 @@ import { ArrowLeft, BrainCircuit, FileText, Link2, LoaderCircle, Pencil, Sparkle
 import type { MuseArtifact } from "../server/artifacts";
 import type { MuseRoom } from "../server/rooms";
 import type { MuseThread } from "../server/threads";
+import { readDemoArray } from "../utils/demo-storage";
 
 interface RoomWorkspace {
   room: MuseRoom;
@@ -74,13 +75,7 @@ async function loadRoomWorkspace(roomId: string): Promise<RoomWorkspace> {
 }
 
 function readLocalArray(key: string): unknown[] {
-  const raw = globalThis.localStorage.getItem(key);
-  if (!raw) return [];
-  const value: unknown = JSON.parse(raw);
-  if (!Array.isArray(value)) {
-    throw new Error(`Saved ${key} data has an invalid format.`);
-  }
-  return value;
+  return readDemoArray(key);
 }
 
 function readLocalDemoWorkspace(roomId: string): RoomWorkspace | null {

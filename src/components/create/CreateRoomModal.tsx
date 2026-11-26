@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as Icons from "lucide-react";
+import { readDemoArray } from "../../utils/demo-storage";
 
 type Theme = "indigo" | "emerald" | "rose" | "amber" | "cyan" | "slate";
 type RoomSummary = {
@@ -66,13 +67,7 @@ function isTheme(value: unknown): value is Theme {
 }
 
 function readRoomList(): unknown[] {
-  const raw = globalThis.localStorage.getItem("muse_rooms_v2");
-  if (!raw) return [];
-  const rooms: unknown = JSON.parse(raw);
-  if (!Array.isArray(rooms)) {
-    throw new Error("Saved room data has an invalid format.");
-  }
-  return rooms;
+  return readDemoArray("muse_rooms_v2");
 }
 
 export default function CreateRoomModal({

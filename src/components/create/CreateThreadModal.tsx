@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as Icons from "lucide-react";
+import { readDemoArray } from "../../utils/demo-storage";
 
 type RoomOption = { id: string; name: string };
 
@@ -41,13 +42,7 @@ function isThreadDraft(value: unknown): value is ThreadDraft {
 }
 
 function readThreads(): unknown[] {
-  const raw = globalThis.localStorage.getItem("muse_threads_v2");
-  if (!raw) return [];
-  const threads: unknown = JSON.parse(raw);
-  if (!Array.isArray(threads)) {
-    throw new Error("Saved thread data has an invalid format.");
-  }
-  return threads;
+  return readDemoArray("muse_threads_v2");
 }
 
 export default function CreateThreadModal({

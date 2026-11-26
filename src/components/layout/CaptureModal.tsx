@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as Icons from "lucide-react";
+import { readDemoArray } from "../../utils/demo-storage";
 
 type CaptureMode = "url" | "document" | "photo" | "video" | "audio";
 type CaptureStep = "input" | "context" | "contemplation";
@@ -26,15 +27,9 @@ const modes: { id: CaptureMode; label: string }[] = [
 ];
 
 function readLocalRooms(): Room[] {
-  const raw = globalThis.localStorage.getItem("muse_rooms_v2");
-  if (!raw) return [];
-  const parsed: unknown = JSON.parse(raw);
-  if (!Array.isArray(parsed)) {
-    throw new Error("Saved demo rooms have an invalid format.");
-  }
-  return parsed.filter((room): room is Room =>
-    typeof room === "object" && room !== null &&
-    typeof room.id === "string" && typeof room.name === "string"
+  return readDemoArray("muse_rooms_v2").filter(
+    (room): room is Record<string, unknown> & Room =>
+      typeof room.id === "string" && typeof room.name === "string",
   );
 }
 
@@ -47,14 +42,9 @@ function saveLocalRoom(room: Room & Record<string, unknown>) {
 }
 
 function saveLocalItem(item: Record<string, unknown>) {
-  const raw = globalThis.localStorage.getItem("muse_items_v2");
-  const parsed: unknown = raw ? JSON.parse(raw) : [];
-  if (!Array.isArray(parsed)) {
-    throw new Error("Saved demo items have an invalid format.");
-  }
   globalThis.localStorage.setItem(
     "muse_items_v2",
-    JSON.stringify([item, ...parsed]),
+    JSON.stringify([item, ...readDemoArray("muse_items_v2")]),
   );
 }
 

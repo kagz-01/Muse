@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readDemoArray } from "./demo-storage";
+import {
+  readDemoArray,
+  toDemoItem,
+  toDemoJournalEntry,
+} from "./demo-storage";
 
 describe("readDemoArray", () => {
   afterEach(() => {
@@ -42,6 +46,7 @@ describe("readDemoArray", () => {
 
     const [journal] = readDemoArray("muse_journal_v2");
     const [thread] = readDemoArray("muse_threads_v2");
+    const [item] = readDemoArray("muse_items_v2");
 
     expect(journal).toMatchObject({
       body: expect.stringContaining("reduce friction without flattening the human layer"),
@@ -52,10 +57,23 @@ describe("readDemoArray", () => {
         expect.objectContaining({ id: "demo-t1", type: "thread" }),
       ]),
     });
+    expect(toDemoJournalEntry(journal, "__demo__")?.synthesizedContext)
+      .toMatchObject({
+        keyInsights: ["Trust is designed", "Attention is a system input"],
+      });
     expect(thread).toMatchObject({
       customStyling: { auraGradients: ["#6366f1", "#10b981"] },
       synthesis: {
         recommendations: ["Link this thread to more ritual-driven reflections"],
+      },
+    });
+    expect(toDemoItem(item)).toMatchObject({
+      id: "demo-i1",
+      roomId: "demo-r1",
+      authorName: "Stranger Danger",
+      dataProvenance: {
+        platform: "Instagram",
+        integrityHash: "sha256-demo-1",
       },
     });
   });
