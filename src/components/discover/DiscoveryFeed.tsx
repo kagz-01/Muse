@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowRight,
   Compass,
   Eye,
   Filter,
   Heart,
   LoaderCircle,
+  Share2,
   Sparkles,
   TrendingUp,
 } from "lucide-react";
@@ -321,6 +323,33 @@ export default function DiscoveryFeed() {
                 <span className="flex items-center gap-1"><Eye size={14} /> {post.viewCount}</span>
                 <span className="flex items-center gap-1"><Heart size={14} /> {post.isFavorited ? 1 : 0}</span>
                 {post.recommendationScore && <span className="ml-auto flex items-center gap-1 text-cyan-400"><TrendingUp size={13} /> {Math.round(post.recommendationScore)}% match</span>}
+              </div>
+              <div className="mt-4 flex gap-2">
+                <button
+                  type="button"
+                  className={`flex-1 flex items-center justify-center gap-1 rounded-lg px-3 py-2 transition-all ${
+                    post.isFavorited
+                      ? "bg-red-500/20 text-red-400 hover:bg-red-500/30"
+                      : "bg-[var(--muse-surface-soft)] text-[var(--muse-muted)] hover:bg-white/10"
+                  }`}
+                >
+                  <Heart size={14} className={post.isFavorited ? "fill-current" : ""} />
+                  <span className="text-xs font-medium">Like</span>
+                </button>
+                <button
+                  type="button"
+                  className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-[var(--muse-surface-soft)] px-3 py-2 text-[var(--muse-muted)] transition-all hover:bg-white/10 hover:text-[var(--muse-text)]"
+                >
+                  <Share2 size={14} />
+                  <span className="text-xs font-medium">Share</span>
+                </button>
+                <button
+                  type="button"
+                  className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-cyan-500/10 px-3 py-2 text-cyan-400 transition-all hover:bg-cyan-500/20"
+                >
+                  <ArrowRight size={14} />
+                  <span className="text-xs font-medium">Read</span>
+                </button>
               </div>
             </article>
           ))}
