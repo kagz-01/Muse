@@ -80,6 +80,21 @@ interface SettingsResponse {
   };
 }
 
+interface AppearanceChange {
+  theme: Theme;
+  accent: Accent;
+  customAccent: string;
+}
+
+function isAppearanceChange(value: unknown): value is AppearanceChange {
+  if (typeof value !== "object" || value === null) return false;
+  const detail = value as Record<string, unknown>;
+  return (detail.theme === "dark" || detail.theme === "dim" ||
+      detail.theme === "tint" || detail.theme === "light") &&
+    typeof detail.accent === "string" && detail.accent in accentRgb &&
+    typeof detail.customAccent === "string";
+}
+
 const cycleNav = [
   { label: "Home", path: "/dashboard", icon: Icons.Home },
   { label: "Rooms", path: "/rooms", icon: Icons.Layout },
@@ -257,6 +272,33 @@ export default function AppShell({
         `rgb(${rgb.replaceAll(" ", ", ")})`,
       );
     }
+  }, []);
+
+  useEffect(() => {
+    const handleAppearanceChange = (event: Event) => {
+      if (!(event instanceof CustomEvent) || !isAppearanceChange(event.detail)) return;
+      const { theme: nextTheme, accent: nextAccent, customAccent: nextCustomAccent } =
+        event.detail;
+      setTheme(nextTheme);
+      setAccent(nextAccent);
+      setCustomAccent(nextCustomAccent);
+      document.documentElement.dataset.theme = nextTheme;
+      const rgb = nextCustomAccent
+        ? hexToRgb(nextCustomAccent)
+        : (nextTheme === "light" || nextTheme === "tint"
+          ? lightAccentRgb[nextAccent]
+          : accentRgb[nextAccent]);
+      if (rgb) {
+        document.documentElement.style.setProperty("--muse-accent-rgb", rgb);
+        document.documentElement.style.setProperty(
+          "--muse-accent",
+          `rgb(${rgb.replaceAll(" ", ", ")})`,
+        );
+      }
+    };
+    globalThis.addEventListener("muse:appearance-change", handleAppearanceChange);
+    return () =>
+      globalThis.removeEventListener("muse:appearance-change", handleAppearanceChange);
   }, []);
 
   useEffect(() => {

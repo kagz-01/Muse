@@ -2,7 +2,26 @@ import { useEffect, useRef, useState } from "react";
 import * as Icons from "lucide-react";
 
 type Theme = "indigo" | "emerald" | "rose" | "amber" | "cyan" | "slate";
-type RoomSummary = { id: string; name: string; count: number };
+type RoomSummary = {
+  id: string;
+  name: string;
+  count: number;
+  description?: string | null;
+  emoji?: string | null;
+  category?: string | null;
+  size?: string;
+  mood?: string | null;
+  themeColor?: string;
+  customThemeHex?: string | null;
+  coverImage?: string | null;
+  isPublic?: boolean;
+  tags?: string[];
+  notificationsEnabled?: boolean;
+  semanticTags?: string[];
+  resonanceMetrics?: Record<string, unknown>;
+  customStyling?: Record<string, unknown> | null;
+  isVault?: boolean;
+};
 
 interface RoomDraft {
   name: string;
@@ -179,7 +198,7 @@ export default function CreateRoomModal({
           "muse_rooms_v2",
           JSON.stringify([...readRoomList(), storedRoom]),
         );
-        room = { id, name: roomName, count: 0 };
+        room = storedRoom;
       } else {
         const response = await fetch("/api/rooms", {
           method: "POST",
