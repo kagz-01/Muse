@@ -7,6 +7,7 @@ psql $DATABASE_URL -v ON_ERROR_STOP=1 -f database/migrations/2026_11_25_add_app_
 
 - 2026-11-25: Added idempotent password reset token fields for existing databases with `database/migrations/2026_11_25_add_password_reset_fields.sql`.
 - 2026-11-25: Added room metadata fields used by the Fresh room UI/API to existing databases with `database/migrations/2026_11_25_add_room_fields.sql`.
+- 2026-11-26: Added encrypted TOTP enrollment and one-time login challenges with `database/migrations/2026_11_26_add_two_factor_auth.sql`. Set `MUSE_TOTP_ENCRYPTION_KEY` to a base64-encoded 32-byte key in the server environment before enabling 2FA. Generate one with `openssl rand -base64 32`; keep it private and back it up securely because enabled accounts cannot verify codes without it.
 
 - 2026-06-30: Added `follows` and `circle_members` tables to support server-side follow and circle membership persistence.
 - Run migration using your preferred SQL tool against the project's Postgres/CockroachDB instance, for example:

@@ -6,6 +6,7 @@ import {
   type FormEvent,
 } from "react";
 import * as Icons from "lucide-react";
+import TwoFactorModal from "./TwoFactorModal";
 
 type Theme = "dark" | "dim" | "tint" | "light";
 type Accent =
@@ -370,6 +371,7 @@ export default function SettingsPage() {
   const [newPassword, setNewPassword] = useState("");
   const [passwordMessage, setPasswordMessage] = useState("");
   const [passwordBusy, setPasswordBusy] = useState(false);
+  const [twoFactorModalOpen, setTwoFactorModalOpen] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const loaded = useRef(false);
 
@@ -726,7 +728,10 @@ export default function SettingsPage() {
     if (!globalThis.confirm("Reset appearance, notifications, and privacy preferences?")) return;
     setAppearance(DEFAULT_APPEARANCE);
     setNotifications(DEFAULT_NOTIFICATIONS);
-    setPrivacy(DEFAULT_PRIVACY);
+    setPrivacy({
+      ...DEFAULT_PRIVACY,
+      twoFactorEnabled: privacy.twoFactorEnabled,
+    });
     setDataSettings(DEFAULT_DATA);
   };
 
@@ -989,9 +994,32 @@ export default function SettingsPage() {
               {passwordMessage && <p role="status" className="text-xs text-[var(--muse-muted)]">{passwordMessage}</p>}
             </div>
           </form>
-          <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-            <p className="text-sm text-gray-300">Two-Factor Authentication</p>
-            <p className="mt-1 text-xs text-gray-500">Two-factor setup is unavailable until TanStack authentication can persist and verify an account secret.</p>
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/5 p-3">
+            <div>
+              <p className="flex items-center gap-2 text-sm text-gray-300">
+                <Icons.KeyRound size={14} className="text-gray-400" />
+                Two-Factor Authentication
+              </p>
+              <p className="mt-1 text-[10px] text-gray-500">
+                {isDemo
+                  ? "Sign in with a registered account to configure login protection."
+                  : privacy.twoFactorEnabled
+                  ? "Authenticator verification is required at sign in."
+                  : "Add an extra layer of security."}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isDemo || saveState === "loading"}
+              onClick={() => setTwoFactorModalOpen(true)}
+              className={`rounded-lg px-3 py-1 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                privacy.twoFactorEnabled
+                  ? "bg-emerald-600 text-white"
+                  : "bg-white/10 text-white hover:bg-white/20"
+              }`}
+            >
+              {privacy.twoFactorEnabled ? "Enabled" : "Enable"}
+            </button>
           </div>
         </section>
       )}
@@ -1026,6 +1054,14 @@ export default function SettingsPage() {
           <p className="text-[11px] text-gray-500">Last export: {dataSettings.lastExport ? new Date(dataSettings.lastExport).toLocaleString() : "Never"}</p>
         </section>
       )}
+      <TwoFactorModal
+        open={twoFactorModalOpen}
+        enabled={privacy.twoFactorEnabled}
+        onClose={() => setTwoFactorModalOpen(false)}
+        onStatusChange={(enabled) =>
+          setPrivacy((current) => ({ ...current, twoFactorEnabled: enabled }))}
+        themeColor={appearance.customAccentHex}
+      />
     </div>
   );
 }

@@ -32,4 +32,13 @@ describe("settings preferences", () => {
     expect(mergeSettingsPreferences(null, { notifications: { inApp: false } }))
       .toEqual({ notifications: { inApp: false } });
   });
+
+  it("does not allow general settings updates to change server-managed 2FA status", () => {
+    expect(mergeSettingsPreferences(
+      { privacySecurity: { twoFactorEnabled: true, accountVisibility: "private" } },
+      { privacySecurity: { twoFactorEnabled: false, accountVisibility: "public" } },
+    )).toEqual({
+      privacySecurity: { twoFactorEnabled: true, accountVisibility: "public" },
+    });
+  });
 });

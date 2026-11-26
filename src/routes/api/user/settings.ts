@@ -21,7 +21,9 @@ export function mergeSettingsPreferences(
       isRecord(value)
     ) {
       const current = isRecord(merged[key]) ? merged[key] : {};
-      merged[key] = { ...current, ...value };
+      const safeValue = { ...value };
+      if (key === "privacySecurity") delete safeValue.twoFactorEnabled;
+      merged[key] = { ...current, ...safeValue };
       continue;
     }
 
@@ -49,23 +51,37 @@ export const Route = createFileRoute("/api/user/settings")({
               },
               privacySecurity: {
                 accountVisibility: DEMO_USER.accountVisibility,
+                twoFactorEnabled: false,
               },
             },
           });
         }
 
         const rows = await queryDB(
-          "SELECT name, bio, avatar_url, preferences FROM users WHERE id = $1",
+          `SELECT u.name, u.bio, u.avatar_url, u.preferences,
+                  (t.enabled_at IS NOT NULL) AS two_factor_enabled
+           FROM users u
+           LEFT JOIN user_two_factor t ON t.user_id = u.id
+           WHERE u.id = $1`,
           userId,
         );
         const user = rows[0];
         if (!user) return new Response("Not found", { status: 404 });
 
+        const preferences = isRecord(user.preferences) ? { ...user.preferences } : {};
+        const privacySecurity = isRecord(preferences.privacySecurity)
+          ? preferences.privacySecurity
+          : {};
+        preferences.privacySecurity = {
+          ...privacySecurity,
+          twoFactorEnabled: user.two_factor_enabled === true,
+        };
+
         return Response.json({
           name: user.name || "",
           bio: user.bio || "",
           avatarUrl: user.avatar_url || "",
-          preferences: user.preferences || {},
+          preferences,
         });
       },
       PUT: async ({ request }) => {
