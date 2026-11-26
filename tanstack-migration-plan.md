@@ -53,8 +53,13 @@ and recording any intentional differences or blockers.
   mock stats. Card/browser parity and registered-account database verification
   remain open; journal view counts are unavailable in the current schema.
 - [ ] **Account and profile:** `/settings`, `/profile`, `/profile/edit`.
-  Settings/profile ports exist and `/profile/edit` redirects to `/settings`;
-  verify remaining interactions and registered-account/database behavior.
+  Settings/profile ports exist and `/profile/edit` redirects to `/settings`.
+  Settings covers profile, appearance, notifications, privacy/2FA, password,
+  export, preference reset, logout, and account deletion. `/profile` loads
+  live account data and local demo collections, with overview, achievements,
+  creative-signature, and activity views. Source-level parity is complete;
+  remaining registered-account/database and browser interaction verification
+  is open.
 - [ ] **Collaboration and insights:** `/connections`, `/streaks`, `/mirror`,
   `/ai-analysis`. Connections has partial desktop/mobile checks; verify
   registered DB behavior. Streak DB verification remains open, and Fresh's
