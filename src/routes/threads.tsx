@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
@@ -19,7 +19,7 @@ import {
 import type { MuseThread } from "../server/threads";
 import { readDemoArray, toDemoThread } from "../utils/demo-storage";
 
-export const Route = createFileRoute("/threads")({ component: ThreadsPage });
+export const Route = createFileRoute("/threads")({ component: ThreadsRoute });
 
 const coreMoods = [
   { id: "focus", label: "Focus" },
@@ -43,6 +43,11 @@ const moodColors: Record<string, string> = {
   cosmic: "#8b5cf6",
   storm: "#64748b",
 };
+
+function ThreadsRoute() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  return pathname.startsWith("/threads/") ? <Outlet /> : <ThreadsPage />;
+}
 
 function ThreadsPage() {
   const [threads, setThreads] = useState<MuseThread[]>([]);
