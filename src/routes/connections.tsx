@@ -1,9 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
+  ArrowLeft,
   Compass,
   Globe,
   Handshake,
+  Lock,
   LoaderCircle,
   MessageSquare,
   Network,
@@ -15,6 +17,7 @@ import CommunityRoomCard, {
   type CommunityRoom,
 } from "../components/connections/CommunityRoomCard";
 import type { CommunityCollaborator } from "../components/connections/types";
+import { useSoloMode } from "../components/layout/solo-mode-context";
 import WisdomMap from "../components/connections/WisdomMap";
 
 type CommunityTab = "Discover" | "Network" | "Collab";
@@ -152,6 +155,7 @@ export const Route = createFileRoute("/connections")({
 });
 
 function ConnectionsPage() {
+  const { enabled: soloMode, toggle: toggleSoloMode } = useSoloMode();
   const [activeTab, setActiveTab] = useState<CommunityTab>("Discover");
   const [discoverView, setDiscoverView] = useState<"feed" | "map">("feed");
   const [activeProfileFilter, setActiveProfileFilter] = useState("All");
@@ -501,6 +505,48 @@ function ConnectionsPage() {
           </div>
         </section>
 
+        {soloMode ? (
+          <section className="flex min-h-[500px] flex-col items-center justify-center py-20 text-center animate-in fade-in zoom-in-95">
+            <div className="relative mb-12">
+              <div className="flex h-56 w-56 animate-[spin_30s_linear_infinite] items-center justify-center rounded-full border border-dashed border-canvas-primary/20">
+                <div className="h-40 w-40 rounded-full border border-canvas-primary/40" />
+              </div>
+              <div className="absolute inset-0 flex items-center justify-center">
+                <div className="flex h-24 w-24 items-center justify-center rounded-[2rem] border border-canvas-primary/40 bg-canvas-primary/20 shadow-[0_0_80px_rgba(99,102,241,0.3)]">
+                  <Lock size={40} className="text-canvas-primary" />
+                </div>
+              </div>
+            </div>
+
+            <h2 className="mb-6 font-serif text-4xl font-bold italic text-white sm:text-5xl">
+              Sovereign Silence is Active.
+            </h2>
+            <p className="mx-auto mb-12 max-w-lg font-serif text-lg italic leading-relaxed text-gray-500 sm:mb-16 sm:text-xl">
+              You are currently in Solo Mode. The communal pulse is muffled to
+              prioritize your private introspection.
+            </p>
+
+            <div className="flex flex-col gap-4 sm:flex-row sm:gap-6">
+              <button
+                type="button"
+                onClick={() => void toggleSoloMode()}
+                className="flex cursor-pointer items-center justify-center gap-4 rounded-3xl bg-white px-8 py-5 text-[11px] font-bold uppercase tracking-[0.2em] text-black shadow-2xl transition-all hover:-translate-y-1 active:scale-95 sm:px-12 sm:py-6"
+              >
+                <Globe size={18} />
+                Establish Collective Link
+              </button>
+              <button
+                type="button"
+                onClick={() => globalThis.history.back()}
+                className="flex cursor-pointer items-center justify-center gap-4 rounded-3xl border border-white/10 bg-white/5 px-8 py-5 text-[11px] font-bold uppercase tracking-[0.2em] text-gray-500 transition-all hover:bg-white/10 hover:text-white active:scale-95 sm:px-12 sm:py-6"
+              >
+                <ArrowLeft size={18} />
+                Return to Private Vault
+              </button>
+            </div>
+          </section>
+        ) : (
+          <>
         <div className="flex flex-wrap items-center justify-between gap-3">
           {isDemo && (
             <p className="text-xs text-gray-500">
@@ -704,6 +750,8 @@ function ConnectionsPage() {
               </div>
             ) : <p className="rounded-2xl border border-dashed border-white/10 p-8 text-sm text-gray-500">No active collaboration sparks yet.</p>}
           </section>
+        )}
+          </>
         )}
       </div>
     </main>

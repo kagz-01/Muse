@@ -7,6 +7,7 @@ import SynthesisEngine from "./SynthesisEngine";
 import ProfileOverlay from "./ProfileOverlay";
 import NotificationsPanel, { type AppNotification } from "./NotificationsPanel";
 import SyncStatusBadge from "./SyncStatusBadge";
+import { SoloModeContext } from "./solo-mode-context";
 
 type Theme = "dark" | "dim" | "tint" | "light";
 type Accent =
@@ -1017,7 +1018,11 @@ export default function AppShell({
               {errorMessage}
             </div>
           )}
-          {children}
+          <SoloModeContext.Provider
+            value={{ enabled: soloMode, toggle: toggleSoloMode }}
+          >
+            {children}
+          </SoloModeContext.Provider>
         </main>
       </div>
 
