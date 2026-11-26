@@ -68,6 +68,7 @@ import { Route as ApiHealthServicesRouteImport } from './routes/api/health/servi
 import { Route as ApiItemsIdRouteImport } from './routes/api/items.$id'
 import { Route as ApiJournalIdRouteImport } from './routes/api/journal.$id'
 import { Route as ApiPersonalityGreetingRouteImport } from './routes/api/personality/greeting'
+import { Route as ApiProfileUserIdRouteImport } from './routes/api/profile.$userId'
 import { Route as ApiRoomsIdRouteImport } from './routes/api/rooms.$id'
 import { Route as ApiRoomsCreateRouteImport } from './routes/api/rooms.create'
 import { Route as ApiSynthesisCreateArtifactRouteImport } from './routes/api/synthesis.create-artifact'
@@ -387,6 +388,11 @@ const ApiPersonalityGreetingRoute = ApiPersonalityGreetingRouteImport.update({
   path: '/api/personality/greeting',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiProfileUserIdRoute = ApiProfileUserIdRouteImport.update({
+  id: '/$userId',
+  path: '/$userId',
+  getParentRoute: () => ApiProfileRoute,
+} as any)
 const ApiRoomsIdRoute = ApiRoomsIdRouteImport.update({
   id: '/$id',
   path: '/$id',
@@ -515,7 +521,7 @@ export interface FileRoutesByFullPath {
   '/api/joke': typeof ApiJokeRoute
   '/api/journal': typeof ApiJournalRouteWithChildren
   '/api/mirror': typeof ApiMirrorRoute
-  '/api/profile': typeof ApiProfileRoute
+  '/api/profile': typeof ApiProfileRouteWithChildren
   '/api/rooms': typeof ApiRoomsRouteWithChildren
   '/api/threads': typeof ApiThreadsRouteWithChildren
   '/greet/$name': typeof GreetNameRoute
@@ -550,6 +556,7 @@ export interface FileRoutesByFullPath {
   '/api/items/$id': typeof ApiItemsIdRouteWithChildren
   '/api/journal/$id': typeof ApiJournalIdRouteWithChildren
   '/api/personality/greeting': typeof ApiPersonalityGreetingRoute
+  '/api/profile/$userId': typeof ApiProfileUserIdRoute
   '/api/rooms/$id': typeof ApiRoomsIdRoute
   '/api/rooms/create': typeof ApiRoomsCreateRoute
   '/api/synthesis/create-artifact': typeof ApiSynthesisCreateArtifactRoute
@@ -596,7 +603,7 @@ export interface FileRoutesByTo {
   '/api/joke': typeof ApiJokeRoute
   '/api/journal': typeof ApiJournalRouteWithChildren
   '/api/mirror': typeof ApiMirrorRoute
-  '/api/profile': typeof ApiProfileRoute
+  '/api/profile': typeof ApiProfileRouteWithChildren
   '/api/rooms': typeof ApiRoomsRouteWithChildren
   '/api/threads': typeof ApiThreadsRouteWithChildren
   '/greet/$name': typeof GreetNameRoute
@@ -631,6 +638,7 @@ export interface FileRoutesByTo {
   '/api/items/$id': typeof ApiItemsIdRouteWithChildren
   '/api/journal/$id': typeof ApiJournalIdRouteWithChildren
   '/api/personality/greeting': typeof ApiPersonalityGreetingRoute
+  '/api/profile/$userId': typeof ApiProfileUserIdRoute
   '/api/rooms/$id': typeof ApiRoomsIdRoute
   '/api/rooms/create': typeof ApiRoomsCreateRoute
   '/api/synthesis/create-artifact': typeof ApiSynthesisCreateArtifactRoute
@@ -678,7 +686,7 @@ export interface FileRoutesById {
   '/api/joke': typeof ApiJokeRoute
   '/api/journal': typeof ApiJournalRouteWithChildren
   '/api/mirror': typeof ApiMirrorRoute
-  '/api/profile': typeof ApiProfileRoute
+  '/api/profile': typeof ApiProfileRouteWithChildren
   '/api/rooms': typeof ApiRoomsRouteWithChildren
   '/api/threads': typeof ApiThreadsRouteWithChildren
   '/greet/$name': typeof GreetNameRoute
@@ -713,6 +721,7 @@ export interface FileRoutesById {
   '/api/items/$id': typeof ApiItemsIdRouteWithChildren
   '/api/journal/$id': typeof ApiJournalIdRouteWithChildren
   '/api/personality/greeting': typeof ApiPersonalityGreetingRoute
+  '/api/profile/$userId': typeof ApiProfileUserIdRoute
   '/api/rooms/$id': typeof ApiRoomsIdRoute
   '/api/rooms/create': typeof ApiRoomsCreateRoute
   '/api/synthesis/create-artifact': typeof ApiSynthesisCreateArtifactRoute
@@ -796,6 +805,7 @@ export interface FileRouteTypes {
     | '/api/items/$id'
     | '/api/journal/$id'
     | '/api/personality/greeting'
+    | '/api/profile/$userId'
     | '/api/rooms/$id'
     | '/api/rooms/create'
     | '/api/synthesis/create-artifact'
@@ -877,6 +887,7 @@ export interface FileRouteTypes {
     | '/api/items/$id'
     | '/api/journal/$id'
     | '/api/personality/greeting'
+    | '/api/profile/$userId'
     | '/api/rooms/$id'
     | '/api/rooms/create'
     | '/api/synthesis/create-artifact'
@@ -958,6 +969,7 @@ export interface FileRouteTypes {
     | '/api/items/$id'
     | '/api/journal/$id'
     | '/api/personality/greeting'
+    | '/api/profile/$userId'
     | '/api/rooms/$id'
     | '/api/rooms/create'
     | '/api/synthesis/create-artifact'
@@ -1005,7 +1017,7 @@ export interface RootRouteChildren {
   ApiJokeRoute: typeof ApiJokeRoute
   ApiJournalRoute: typeof ApiJournalRouteWithChildren
   ApiMirrorRoute: typeof ApiMirrorRoute
-  ApiProfileRoute: typeof ApiProfileRoute
+  ApiProfileRoute: typeof ApiProfileRouteWithChildren
   ApiRoomsRoute: typeof ApiRoomsRouteWithChildren
   ApiThreadsRoute: typeof ApiThreadsRouteWithChildren
   GreetNameRoute: typeof GreetNameRoute
@@ -1456,6 +1468,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPersonalityGreetingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/profile/$userId': {
+      id: '/api/profile/$userId'
+      path: '/$userId'
+      fullPath: '/api/profile/$userId'
+      preLoaderRoute: typeof ApiProfileUserIdRouteImport
+      parentRoute: typeof ApiProfileRoute
+    }
     '/api/rooms/$id': {
       id: '/api/rooms/$id'
       path: '/$id'
@@ -1745,6 +1764,18 @@ const ApiJournalRouteWithChildren = ApiJournalRoute._addFileChildren(
   ApiJournalRouteChildren,
 )
 
+interface ApiProfileRouteChildren {
+  ApiProfileUserIdRoute: typeof ApiProfileUserIdRoute
+}
+
+const ApiProfileRouteChildren: ApiProfileRouteChildren = {
+  ApiProfileUserIdRoute: ApiProfileUserIdRoute,
+}
+
+const ApiProfileRouteWithChildren = ApiProfileRoute._addFileChildren(
+  ApiProfileRouteChildren,
+)
+
 interface ApiRoomsRouteChildren {
   ApiRoomsIdRoute: typeof ApiRoomsIdRoute
   ApiRoomsCreateRoute: typeof ApiRoomsCreateRoute
@@ -1800,7 +1831,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiJokeRoute: ApiJokeRoute,
   ApiJournalRoute: ApiJournalRouteWithChildren,
   ApiMirrorRoute: ApiMirrorRoute,
-  ApiProfileRoute: ApiProfileRoute,
+  ApiProfileRoute: ApiProfileRouteWithChildren,
   ApiRoomsRoute: ApiRoomsRouteWithChildren,
   ApiThreadsRoute: ApiThreadsRouteWithChildren,
   GreetNameRoute: GreetNameRoute,
