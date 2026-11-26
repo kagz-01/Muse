@@ -50,6 +50,7 @@ import { Route as ApiAuth2faRouteImport } from './routes/api/auth/2fa'
 import { Route as ApiAuthDemoRouteImport } from './routes/api/auth/demo'
 import { Route as ApiAuthForgotPasswordRouteImport } from './routes/api/auth/forgot-password'
 import { Route as ApiAuthLoginRouteImport } from './routes/api/auth/login'
+import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth/logout'
 import { Route as ApiAuthRegisterRouteImport } from './routes/api/auth/register'
 import { Route as ApiAuthResetPasswordRouteImport } from './routes/api/auth/reset-password'
 import { Route as ApiAuthSessionRouteImport } from './routes/api/auth/session'
@@ -293,6 +294,11 @@ const ApiAuthLoginRoute = ApiAuthLoginRouteImport.update({
   path: '/api/auth/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthLogoutRoute = ApiAuthLogoutRouteImport.update({
+  id: '/api/auth/logout',
+  path: '/api/auth/logout',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthRegisterRoute = ApiAuthRegisterRouteImport.update({
   id: '/api/auth/register',
   path: '/api/auth/register',
@@ -520,6 +526,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/demo': typeof ApiAuthDemoRoute
   '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
   '/api/auth/session': typeof ApiAuthSessionRoute
@@ -599,6 +606,7 @@ export interface FileRoutesByTo {
   '/api/auth/demo': typeof ApiAuthDemoRoute
   '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
   '/api/auth/session': typeof ApiAuthSessionRoute
@@ -679,6 +687,7 @@ export interface FileRoutesById {
   '/api/auth/demo': typeof ApiAuthDemoRoute
   '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
   '/api/auth/session': typeof ApiAuthSessionRoute
@@ -760,6 +769,7 @@ export interface FileRouteTypes {
     | '/api/auth/demo'
     | '/api/auth/forgot-password'
     | '/api/auth/login'
+    | '/api/auth/logout'
     | '/api/auth/register'
     | '/api/auth/reset-password'
     | '/api/auth/session'
@@ -839,6 +849,7 @@ export interface FileRouteTypes {
     | '/api/auth/demo'
     | '/api/auth/forgot-password'
     | '/api/auth/login'
+    | '/api/auth/logout'
     | '/api/auth/register'
     | '/api/auth/reset-password'
     | '/api/auth/session'
@@ -918,6 +929,7 @@ export interface FileRouteTypes {
     | '/api/auth/demo'
     | '/api/auth/forgot-password'
     | '/api/auth/login'
+    | '/api/auth/logout'
     | '/api/auth/register'
     | '/api/auth/reset-password'
     | '/api/auth/session'
@@ -991,6 +1003,7 @@ export interface RootRouteChildren {
   ApiAuthDemoRoute: typeof ApiAuthDemoRoute
   ApiAuthForgotPasswordRoute: typeof ApiAuthForgotPasswordRoute
   ApiAuthLoginRoute: typeof ApiAuthLoginRoute
+  ApiAuthLogoutRoute: typeof ApiAuthLogoutRoute
   ApiAuthRegisterRoute: typeof ApiAuthRegisterRoute
   ApiAuthResetPasswordRoute: typeof ApiAuthResetPasswordRoute
   ApiAuthSessionRoute: typeof ApiAuthSessionRoute
@@ -1302,6 +1315,13 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/login'
       fullPath: '/api/auth/login'
       preLoaderRoute: typeof ApiAuthLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/logout': {
+      id: '/api/auth/logout'
+      path: '/api/auth/logout'
+      fullPath: '/api/auth/logout'
+      preLoaderRoute: typeof ApiAuthLogoutRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/register': {
@@ -1770,6 +1790,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthDemoRoute: ApiAuthDemoRoute,
   ApiAuthForgotPasswordRoute: ApiAuthForgotPasswordRoute,
   ApiAuthLoginRoute: ApiAuthLoginRoute,
+  ApiAuthLogoutRoute: ApiAuthLogoutRoute,
   ApiAuthRegisterRoute: ApiAuthRegisterRoute,
   ApiAuthResetPasswordRoute: ApiAuthResetPasswordRoute,
   ApiAuthSessionRoute: ApiAuthSessionRoute,

@@ -4,6 +4,9 @@ import MuseLogoAnimation from "../ui/MuseLogoAnimation";
 import SetupBanner from "./SetupBanner";
 import CaptureModal from "./CaptureModal";
 import SynthesisEngine from "./SynthesisEngine";
+import ProfileOverlay from "./ProfileOverlay";
+import NotificationsPanel, { type AppNotification } from "./NotificationsPanel";
+import SyncStatusBadge from "./SyncStatusBadge";
 
 type Theme = "dark" | "dim" | "tint" | "light";
 type Accent =
@@ -16,6 +19,13 @@ type Accent =
   | "red"
   | "white";
 
+type PublicSetting =
+  | "showProfile"
+  | "showLocation"
+  | "showRooms"
+  | "showThreads"
+  | "showInsights";
+
 interface AppUser {
   id: string;
   name: string;
@@ -24,6 +34,9 @@ interface AppUser {
   avatarUrl?: string;
   bio?: string;
   location?: string;
+  cognitiveStreak?: number;
+  resonanceScore?: number;
+  publicSettings: Record<PublicSetting, boolean>;
 }
 
 interface SessionResponse {
@@ -38,6 +51,8 @@ interface ProfileResponse extends SessionResponse {
   avatar_url?: string;
   avatarUrl?: string;
   bio?: string;
+  current_streak?: number;
+  resonance_score?: number;
   preferences?: {
     profile?: { location?: string };
     privacySecurity?: { accountVisibility?: string };
@@ -51,6 +66,7 @@ interface SettingsResponse {
   preferences?: {
     profile?: { location?: string };
     privacySecurity?: { accountVisibility?: string };
+    publicSettings?: Partial<Record<PublicSetting, boolean>>;
     appearance?: {
       theme?: Theme;
       accentColor?: Accent;
@@ -114,6 +130,14 @@ function hexToRgb(hex: string): string | null {
 
 function isActive(path: string, pathname: string): boolean {
   return pathname.startsWith(path);
+}
+
+function isRoomSummary(
+  value: unknown,
+): value is { name: string; count?: number } {
+  return typeof value === "object" && value !== null &&
+    "name" in value && typeof value.name === "string" &&
+    (!("count" in value) || typeof value.count === "number");
 }
 
 function readAppearance() {
@@ -183,6 +207,11 @@ export default function AppShell({
   const [soloMode, setSoloMode] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileRooms, setProfileRooms] = useState<string[]>([]);
+  const [profileError, setProfileError] = useState("");
+  const [logoutPending, setLogoutPending] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [captureMessage, setCaptureMessage] = useState("");
   const [showLogo, setShowLogo] = useState(false);
@@ -245,6 +274,13 @@ export default function AppShell({
             id: "guest",
             name: "Guest",
             username: "guest",
+            publicSettings: {
+              showProfile: true,
+              showLocation: false,
+              showRooms: true,
+              showThreads: true,
+              showInsights: true,
+            },
           });
           return;
         }
@@ -275,6 +311,15 @@ export default function AppShell({
           bio: settings.bio ?? profile.bio,
           location: settings.preferences?.profile?.location ??
             profile.preferences?.profile?.location,
+          cognitiveStreak: profile.current_streak,
+          resonanceScore: profile.resonance_score,
+          publicSettings: {
+            showProfile: settings.preferences?.publicSettings?.showProfile ?? true,
+            showLocation: settings.preferences?.publicSettings?.showLocation ?? false,
+            showRooms: settings.preferences?.publicSettings?.showRooms ?? true,
+            showThreads: settings.preferences?.publicSettings?.showThreads ?? true,
+            showInsights: settings.preferences?.publicSettings?.showInsights ?? true,
+          },
         });
         const visibility = settings.preferences?.privacySecurity
           ?.accountVisibility ??
@@ -292,6 +337,47 @@ export default function AppShell({
     void loadUser();
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!profileOpen || !user || user.id === "guest") return;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const response = await fetch("/api/rooms", {
+          credentials: "same-origin",
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          throw new Error(await response.text() || "Unable to load your active rooms.");
+        }
+        const value: unknown = await response.json();
+        if (!Array.isArray(value) || !value.every(isRoomSummary)) {
+          throw new Error("The room list returned an invalid response.");
+        }
+        const rooms = value
+          .map((room) => ({
+            name: room.name,
+            count: room.count ?? 0,
+          }))
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 3)
+          .map((room) => room.name);
+        if (!controller.signal.aborted) {
+          setProfileRooms(rooms);
+          setProfileError("");
+        }
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        console.error("Unable to load profile rooms.", error);
+        if (!controller.signal.aborted) {
+          setProfileError(
+            error instanceof Error ? error.message : "Unable to load profile rooms.",
+          );
+        }
+      }
+    })();
+    return () => controller.abort();
+  }, [profileOpen, user?.id]);
 
   useEffect(() => {
     if (!notificationsOpen) return;
@@ -379,6 +465,89 @@ export default function AppShell({
       setErrorMessage(
         error instanceof Error ? error.message : "Unable to update network mode.",
       );
+    }
+  };
+
+  const updatePublicSetting = async (
+    key: PublicSetting,
+    enabled: boolean,
+  ) => {
+    if (!user) return;
+    const previous = user.publicSettings[key];
+    setUser({
+      ...user,
+      publicSettings: { ...user.publicSettings, [key]: enabled },
+    });
+    setProfileError("");
+    try {
+      const response = await fetch("/api/user/settings", {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preferences: { publicSettings: { [key]: enabled } } }),
+      });
+      if (!response.ok) {
+        throw new Error(await response.text() || "Unable to update community permissions.");
+      }
+    } catch (error) {
+      console.error("Unable to update community permissions.", error);
+      setUser((current) => current
+        ? {
+          ...current,
+          publicSettings: { ...current.publicSettings, [key]: previous },
+        }
+        : current);
+      setProfileError(
+        error instanceof Error ? error.message : "Unable to update community permissions.",
+      );
+    }
+  };
+
+  const addNotification = (message: string) => {
+    const notification: AppNotification = {
+      id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
+      title: "Synthesis Captured",
+      message,
+      timestamp: Date.now(),
+      read: false,
+    };
+    setNotifications((current) => [notification, ...current]);
+    globalThis.setTimeout(() => {
+      setNotifications((current) =>
+        current.filter((item) => item.id !== notification.id)
+      );
+    }, 6000);
+  };
+
+  const markNotificationRead = (id: string) => {
+    setNotifications((current) =>
+      current.map((item) => item.id === id ? { ...item, read: true } : item)
+    );
+  };
+
+  const dismissNotification = (id: string) => {
+    setNotifications((current) => current.filter((item) => item.id !== id));
+  };
+
+  const logout = async () => {
+    setLogoutPending(true);
+    setProfileError("");
+    try {
+      const response = await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      if (!response.ok) {
+        throw new Error(await response.text() || "Unable to end this session.");
+      }
+      globalThis.location.assign("/auth");
+    } catch (error) {
+      console.error("Unable to log out.", error);
+      setProfileError(
+        error instanceof Error ? error.message : "Unable to end this session.",
+      );
+    } finally {
+      setLogoutPending(false);
     }
   };
 
@@ -476,26 +645,26 @@ export default function AppShell({
                 <button
                   type="button"
                   onClick={() => setNotificationsOpen((open) => !open)}
-                  aria-label="Notifications"
+                  aria-label={`Notifications${
+                    notifications.filter((notification) => !notification.read).length
+                      ? `, ${notifications.filter((notification) => !notification.read).length} unread`
+                      : ""
+                  }`}
                   aria-expanded={notificationsOpen}
                   className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--muse-border)] bg-[var(--muse-surface)] transition-all hover:border-[var(--muse-text)]/20"
                 >
                   <Icons.Bell className="h-4 w-4 text-[var(--muse-muted)]" />
+                  {notifications.some((notification) => !notification.read) && (
+                    <span className="absolute right-0 top-0 h-2 w-2 rounded-full bg-canvas-primary ring-2 ring-[var(--muse-surface)]" />
+                  )}
                 </button>
                 {notificationsOpen && (
-                  <div className="absolute right-0 mt-4 w-[min(340px,calc(100vw-24px))] overflow-hidden rounded-[2.5rem] border border-[var(--muse-border)] bg-[var(--muse-surface)] shadow-2xl">
-                    <div className="flex items-center justify-between border-b border-[var(--muse-border)] px-6 py-5">
-                      <h4 className="text-[10px] font-bold uppercase tracking-[0.2em] text-canvas-primary">
-                        Signals
-                      </h4>
-                      <span className="text-[9px] font-bold uppercase text-[var(--muse-muted)]">
-                        Dismiss All
-                      </span>
-                    </div>
-                    <div className="p-10 text-center text-xs italic text-[var(--muse-muted)]">
-                      No active signals.
-                    </div>
-                  </div>
+                  <NotificationsPanel
+                    notifications={notifications}
+                    onMarkRead={markNotificationRead}
+                    onDismiss={dismissNotification}
+                    onDismissAll={() => setNotifications([])}
+                  />
                 )}
               </div>
 
@@ -624,16 +793,33 @@ export default function AppShell({
               </div>
 
               <div className="flex flex-col gap-1">
-                <AppLink
-                  href={demo ? "/" : "/profile"}
-                  active={isActive("/profile", pathname)}
-                  onClick={() => setMenuOpen(false)}
-                >
-                  <Icons.User size={20} />
-                  <span className="text-xs font-bold uppercase tracking-widest">
-                    {demo ? "Establish Soul Link" : "Profile"}
-                  </span>
-                </AppLink>
+                {demo
+                  ? (
+                    <AppLink
+                      href="/"
+                      active={false}
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      <Icons.User size={20} />
+                      <span className="text-xs font-bold uppercase tracking-widest">
+                        Establish Soul Link
+                      </span>
+                    </AppLink>
+                  )
+                  : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setProfileError("");
+                        setProfileOpen(true);
+                      }}
+                      className="flex items-center gap-4 rounded-2xl p-3 text-[var(--muse-muted)] transition-colors hover:bg-[var(--muse-surface-soft)] hover:text-[var(--muse-text)]"
+                    >
+                      <Icons.User size={20} />
+                      <span className="text-xs font-bold uppercase tracking-widest">Profile</span>
+                    </button>
+                  )}
                 <AppLink
                   href={demo ? "/" : "/settings"}
                   active={isActive("/settings", pathname)}
@@ -800,6 +986,7 @@ export default function AppShell({
         onClose={() => setCaptureOpen(false)}
         onCaptured={(message) => {
           setCaptureMessage(message);
+          addNotification(message);
           globalThis.setTimeout(() => setCaptureMessage(""), 4000);
         }}
       />
@@ -810,6 +997,28 @@ export default function AppShell({
         >
           {captureMessage}
         </p>
+      )}
+      <SyncStatusBadge />
+      {profileOpen && (
+        <ProfileOverlay
+          user={user ?? { name: "Guest", username: "guest" }}
+          activeRooms={profileRooms}
+          soloMode={soloMode}
+          communitySettings={user?.publicSettings ?? {
+            showProfile: true,
+            showLocation: false,
+            showRooms: true,
+            showThreads: true,
+            showInsights: true,
+          }}
+          error={profileError}
+          logoutPending={logoutPending}
+          onClose={() => setProfileOpen(false)}
+          onToggleSolo={() => void toggleSoloMode()}
+          onTogglePublicSetting={(key, enabled) =>
+            void updatePublicSetting(key, enabled)}
+          onLogout={() => void logout()}
+        />
       )}
       {showLogo && <MuseLogoAnimation onClose={() => setShowLogo(false)} />}
     </div>
