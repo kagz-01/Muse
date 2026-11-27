@@ -706,7 +706,14 @@ export default function AppShell({
                     notifications={notifications}
                     onMarkRead={markNotificationRead}
                     onDismiss={dismissNotification}
-                    onDismissAll={() => setNotifications([])}
+                    onDismissAll={() =>
+                      setNotifications((current) =>
+                        current.map((notification) => ({
+                          ...notification,
+                          read: true,
+                        }))
+                      )
+                    }
                   />
                 )}
               </div>
