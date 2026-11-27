@@ -144,8 +144,12 @@ and recording any intentional differences or blockers.
 - [ ] **Services/insights:** AI endpoints, health, greeting/joke, mirror, and
   streak APIs.
   AI, health, greeting, mirror, joke, and streak routes are present and focused
-  tests cover the core AI, streak, and mirror-adjacent flows. Service,
-  encryption-key, and live database verification remain open.
+  tests cover the core AI, streak, and mirror-adjacent flows. The personality
+  greeting now has route tests for authentication, validation, fallback, Groq
+  response cleanup, and upstream errors. Its personalized POST requires a
+  session, unlike Fresh; this privacy guard is retained because the payload
+  contains personal account metrics. Service, encryption-key, and live database
+  verification remain open.
 - [ ] For every handler, verify HTTP methods/statuses, authorization/privacy,
   validation, demo behavior, DB writes/reads, and useful failure responses;
   route presence and isolated unit tests alone do not sign it off.
@@ -158,7 +162,7 @@ and recording any intentional differences or blockers.
 - [ ] Apply and verify the 2FA database migration and server-only encryption
   key before enabling 2FA in a deployed environment.
 - [ ] Run full tests, build, and HTTP checks; complete browser checks when the
-  browser connection is available. The 171-test suite and production build
+  browser connection is available. The 186-test suite and production build
   passed. Read-only HTTP smoke checks returned `/` 200, unauthenticated
   `/api/auth/session` 401 (matching Fresh), `/greet/migration-check` 200, and
   an unknown route 404. Full browser/regression verification remains open.

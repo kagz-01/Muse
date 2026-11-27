@@ -101,66 +101,72 @@ function cleanGreeting(value: string): string {
   return greeting;
 }
 
+export async function getGreetingResponse(
+  request: Request,
+): Promise<Response> {
+  const userId = await getSessionUser(request);
+  const hour = new Date().getHours();
+  const greeting = hour < 12
+    ? "Good morning"
+    : hour < 18
+    ? "Good afternoon"
+    : "Good evening";
+  return Response.json({ greeting, user: Boolean(userId) });
+}
+
+export async function postGreetingResponse(
+  request: Request,
+): Promise<Response> {
+  const userId = await getSessionUser(request);
+  if (!userId) return new Response("Unauthorized", { status: 401 });
+
+  const input = parseInput(await request.json().catch(() => null));
+  if (!input) {
+    return new Response("Invalid request payload or period", { status: 400 });
+  }
+
+  const fallback = fallbackGreeting(input);
+  if (!process.env.GROQ_API_KEY) {
+    return Response.json({ greeting: fallback });
+  }
+
+  try {
+    const generated = await completeWithGroq(
+      [
+        {
+          role: "system",
+          content:
+            "You are Muse's personality engine. Write one witty, thoughtful greeting, no more than two sentences and 180 characters. Be encouraging but not saccharine. Use Muse concepts such as synthesis, resonance, threads, wisdom, or signal.",
+        },
+        {
+          role: "user",
+          content: JSON.stringify({
+            context: input.context ?? "general_dashboard",
+            period: input.period,
+            streak: input.streak,
+            resonanceScore: input.resonanceScore,
+            entries: input.entries,
+            rooms: input.rooms,
+            threads: input.threads,
+          }),
+        },
+      ],
+      { maxTokens: 100 },
+    );
+    return Response.json({ greeting: cleanGreeting(generated) || fallback });
+  } catch (error) {
+    console.error("Personality greeting generation failed.", error);
+    return new Response("Unable to generate a personalized greeting.", {
+      status: 502,
+    });
+  }
+}
+
 export const Route = createFileRoute("/api/personality/greeting")({
   server: {
     handlers: {
-      GET: async ({ request }) => {
-        const userId = await getSessionUser(request);
-        const hour = new Date().getHours();
-        const greeting = hour < 12
-          ? "Good morning"
-          : hour < 18
-          ? "Good afternoon"
-          : "Good evening";
-        return Response.json({ greeting, user: Boolean(userId) });
-      },
-      POST: async ({ request }) => {
-        const userId = await getSessionUser(request);
-        if (!userId) return new Response("Unauthorized", { status: 401 });
-
-        const input = parseInput(await request.json().catch(() => null));
-        if (!input) {
-          return new Response("Invalid request payload or period", {
-            status: 400,
-          });
-        }
-
-        const fallback = fallbackGreeting(input);
-        if (!process.env.GROQ_API_KEY) {
-          return Response.json({ greeting: fallback });
-        }
-
-        try {
-          const generated = await completeWithGroq(
-            [
-              {
-                role: "system",
-                content:
-                  "You are Muse's personality engine. Write one witty, thoughtful greeting, no more than two sentences and 180 characters. Be encouraging but not saccharine. Use Muse concepts such as synthesis, resonance, threads, wisdom, or signal.",
-              },
-              {
-                role: "user",
-                content: JSON.stringify({
-                  context: input.context ?? "general_dashboard",
-                  period: input.period,
-                  streak: input.streak,
-                  resonanceScore: input.resonanceScore,
-                  entries: input.entries,
-                  rooms: input.rooms,
-                  threads: input.threads,
-                }),
-              },
-            ],
-            { maxTokens: 100 },
-          );
-          return Response.json({ greeting: cleanGreeting(generated) || fallback });
-        } catch (error) {
-          console.error("Personality greeting generation failed.", error);
-          return new Response("Unable to generate a personalized greeting.", {
-            status: 502,
-          });
-        }
-      },
+      GET: ({ request }) => getGreetingResponse(request),
+      POST: ({ request }) => postGreetingResponse(request),
     },
   },
 });
