@@ -1,11 +1,10 @@
 import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Archive,
   BarChart3,
   BookOpen,
   Globe,
-  Heart,
   Lightbulb,
   Lock,
   Plus,
@@ -16,6 +15,7 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
+import ConfirmDeleteModal from "../components/modals/ConfirmDeleteModal";
 import type { MuseJournalEntry } from "../server/journal";
 import { readDemoArray, toDemoJournalEntry } from "../utils/demo-storage";
 
@@ -58,8 +58,6 @@ function demoEntryRecord(entry: MuseJournalEntry) {
 
 function JournalPage() {
   const [entries, setEntries] = useState<MuseJournalEntry[]>([]);
-  const [thought, setThought] = useState("");
-  const [mood, setMood] = useState("reflective");
   const [search, setSearch] = useState("");
   const [moodFilter, setMoodFilter] = useState("all");
   const [visibilityFilter, setVisibilityFilter] = useState("all");
@@ -71,6 +69,11 @@ function JournalPage() {
   const [customFilterInput, setCustomFilterInput] = useState("");
   const [error, setError] = useState("");
   const [isDemo, setIsDemo] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isCreating, setIsCreating] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<MuseJournalEntry | null>(
+    null,
+  );
 
   useEffect(() => {
     let active = true;
@@ -106,6 +109,8 @@ function JournalPage() {
         }
       } catch (loadError) {
         if (active) setError(loadError instanceof Error ? loadError.message : String(loadError));
+      } finally {
+        if (active) setIsLoading(false);
       }
     })();
     return () => { active = false; };
@@ -133,11 +138,11 @@ function JournalPage() {
     visibilityFilter,
   ]);
 
-  const createEntry = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const rawThought = thought.trim();
-    if (!rawThought) return;
+  const createEntry = async () => {
+    if (isCreating) return;
+    setIsCreating(true);
     setError("");
+    const rawThought = "New reflection...";
     try {
       if (isDemo) {
         const timestamp = new Date();
@@ -145,7 +150,7 @@ function JournalPage() {
         const record = {
           id,
           body: rawThought,
-          mood,
+          mood: "reflective",
           tags: [],
           linkedItemIds: [],
           isFavorited: false,
@@ -161,23 +166,29 @@ function JournalPage() {
         );
         const mapped = toDemoJournalEntry(record, "demo-user");
         if (!mapped) throw new Error("The saved journal entry is invalid.");
-        setEntries((current) => [mapped, ...current]);
+        globalThis.location.assign(`/journal/${encodeURIComponent(mapped.id)}`);
       } else {
         const response = await fetch("/api/journal", {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ rawThought, mood }),
+          body: JSON.stringify({
+            rawThought,
+            mood: "reflective",
+            isPublic: false,
+            tags: [],
+          }),
         });
         if (!response.ok) throw new Error(await response.text() || "Unable to save journal entry.");
         const result = await response.json() as { entry: unknown };
         const mapped = toDemoJournalEntry(result.entry, "");
         if (!mapped) throw new Error("The saved journal entry is invalid.");
-        setEntries((current) => [mapped, ...current]);
+        globalThis.location.assign(`/journal/${encodeURIComponent(mapped.id)}`);
       }
-      setThought("");
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : String(saveError));
+    } finally {
+      setIsCreating(false);
     }
   };
 
@@ -216,6 +227,71 @@ function JournalPage() {
     ).filter((item) => !item.isArchived));
   };
 
+  const deleteEntry = async (entry: MuseJournalEntry) => {
+    try {
+      if (isDemo) {
+        const remaining = readDemoArray("muse_journal_v2").filter((item) =>
+          !(typeof item === "object" && item !== null &&
+            "id" in item && item.id === entry.id)
+        );
+        globalThis.localStorage.setItem(
+          "muse_journal_v2",
+          JSON.stringify(remaining),
+        );
+      } else {
+        const response = await fetch(
+          `/api/journal/${encodeURIComponent(entry.id)}`,
+          { method: "DELETE", credentials: "same-origin" },
+        );
+        if (!response.ok) {
+          throw new Error(await response.text() || "Unable to delete journal entry.");
+        }
+      }
+      setEntries((current) => current.filter((item) => item.id !== entry.id));
+    } catch (deleteError) {
+      setError(
+        deleteError instanceof Error ? deleteError.message : String(deleteError),
+      );
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#0a0a0a] text-white">
+        <div
+          role="status"
+          aria-label="Loading journal"
+          className="h-10 w-10 animate-spin rounded-full border-4 border-violet-500/20 border-t-violet-500"
+        />
+      </main>
+    );
+  }
+
+  if (entries.length === 0) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center bg-[#0a0a0a] px-6 pb-12 text-center text-white">
+        <div className="mb-8 flex h-20 w-20 items-center justify-center rounded-full border border-violet-500/20 bg-violet-500/10 text-3xl shadow-[0_0_80px_rgba(139,92,246,0.1)]">
+          📖
+        </div>
+        <h1 className="mb-3 text-3xl font-bold">No reflections yet</h1>
+        <p className="mb-8 max-w-md font-serif text-base italic leading-relaxed text-gray-400">
+          Your journal is empty. The blank page is waiting—it&apos;s the most
+          honest moment before thought becomes pattern.
+        </p>
+        {error && <p role="alert" className="mb-5 text-sm text-red-300">{error}</p>}
+        <button
+          type="button"
+          disabled={isCreating}
+          onClick={() => void createEntry()}
+          className="flex items-center gap-3 rounded-full bg-white px-10 py-5 text-sm font-bold uppercase tracking-widest text-black shadow-[0_0_40px_rgba(255,255,255,0.2)] transition-all hover:-translate-y-0.5 hover:shadow-[0_0_60px_rgba(255,255,255,0.4)] disabled:opacity-50"
+        >
+          {isCreating ? "Creating…" : "Write your first entry"}
+          <span aria-hidden="true">➜</span>
+        </button>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-[#0a0a0a] px-5 pb-32 pt-10 text-white md:px-10">
       <div className="mx-auto max-w-6xl">
@@ -233,15 +309,15 @@ function JournalPage() {
             from your collection are tested against your intuition before they
             become creation.
           </p>
-          <form onSubmit={createEntry} className="mt-10">
-            <textarea value={thought} onChange={(event) => setThought(event.currentTarget.value)} required rows={5} placeholder="Begin with the signal..." className="w-full resize-none bg-transparent font-serif text-xl leading-relaxed text-white outline-none placeholder:text-gray-700" />
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-white/5 pt-5">
-              <select value={mood} onChange={(event) => setMood(event.currentTarget.value)} className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs uppercase tracking-widest text-gray-300">
-                {moods.map((value) => <option key={value} value={value} className="bg-[#111]">{value}</option>)}
-              </select>
-              <button type="submit" className="flex items-center gap-2 rounded-full bg-white px-10 py-5 text-[11px] font-bold uppercase tracking-[0.2em] text-black transition-all hover:-translate-y-1 hover:shadow-[0_0_40px_rgba(255,255,255,0.2)]"><Plus size={18} />New Journal Entry</button>
-            </div>
-          </form>
+          <button
+            type="button"
+            disabled={isCreating}
+            onClick={() => void createEntry()}
+            className="mt-10 flex items-center gap-2 rounded-full bg-white px-10 py-5 text-[11px] font-bold uppercase tracking-[0.2em] text-black transition-all hover:-translate-y-1 hover:shadow-[0_0_40px_rgba(255,255,255,0.2)] disabled:opacity-50"
+          >
+            <Plus size={18} />
+            {isCreating ? "Creating…" : "New Journal Entry"}
+          </button>
         </section>
 
         <div className="mt-8 space-y-6 px-0 md:px-1">
@@ -479,42 +555,9 @@ function JournalPage() {
                         <button
                           type="button"
                           aria-label="Delete entry"
-                          onClick={async (event) => {
+                          onClick={(event) => {
                             event.stopPropagation();
-                            if (!confirm("Delete this journal entry?")) return;
-                            try {
-                              if (isDemo) {
-                                const remaining = readDemoArray("muse_journal_v2")
-                                  .filter((item) =>
-                                    !(typeof item === "object" &&
-                                      item !== null &&
-                                      "id" in item &&
-                                      item.id === entry.id)
-                                  );
-                                globalThis.localStorage.setItem(
-                                  "muse_journal_v2",
-                                  JSON.stringify(remaining),
-                                );
-                              } else {
-                                const response = await fetch(
-                                  `/api/journal/${encodeURIComponent(entry.id)}`,
-                                  { method: "DELETE", credentials: "same-origin" },
-                                );
-                                if (!response.ok) {
-                                  throw new Error(await response.text() ||
-                                    "Unable to delete journal entry.");
-                                }
-                              }
-                              setEntries((current) =>
-                                current.filter((item) => item.id !== entry.id)
-                              );
-                            } catch (deleteError) {
-                              setError(
-                                deleteError instanceof Error
-                                  ? deleteError.message
-                                  : String(deleteError),
-                              );
-                            }
+                            setPendingDelete(entry);
                           }}
                           className="flex h-8 w-8 items-center justify-center rounded-full text-gray-600 hover:bg-red-500/10 hover:text-red-400"
                         >
@@ -559,6 +602,15 @@ function JournalPage() {
           )}
         </div>
       </div>
+      <ConfirmDeleteModal
+        isOpen={pendingDelete !== null}
+        title="Delete Journal Entry?"
+        description="This entry will be permanently removed from your vault. This action cannot be undone."
+        onConfirm={() => {
+          if (pendingDelete) void deleteEntry(pendingDelete);
+        }}
+        onCancel={() => setPendingDelete(null)}
+      />
     </main>
   );
 }

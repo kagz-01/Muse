@@ -16,10 +16,29 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
+import ConfirmDeleteModal from "../components/modals/ConfirmDeleteModal";
+import VaultGateModal from "../components/rooms/VaultGateModal";
+import CreateThreadModal from "../components/create/CreateThreadModal";
 import type { MuseThread } from "../server/threads";
 import { readDemoArray, toDemoThread } from "../utils/demo-storage";
 
 export const Route = createFileRoute("/threads")({ component: ThreadsRoute });
+
+interface ThreadRoomOption {
+  id: string;
+  name: string;
+}
+
+function toThreadRoomOption(value: unknown): ThreadRoomOption | null {
+  if (
+    typeof value !== "object" || value === null ||
+    !("id" in value) || typeof value.id !== "string" ||
+    !("name" in value) || typeof value.name !== "string"
+  ) {
+    return null;
+  }
+  return { id: value.id, name: value.name };
+}
 
 const coreMoods = [
   { id: "focus", label: "Focus" },
@@ -51,11 +70,18 @@ function ThreadsRoute() {
 
 function ThreadsPage() {
   const [threads, setThreads] = useState<MuseThread[]>([]);
+  const [rooms, setRooms] = useState<ThreadRoomOption[]>([]);
   const [search, setSearch] = useState("");
   const [mood, setMood] = useState("all");
   const [customMood, setCustomMood] = useState("");
   const [visibility, setVisibility] = useState("all");
   const [isDemo, setIsDemo] = useState(false);
+  const [vaultUnlocked, setVaultUnlocked] = useState(false);
+  const [vaultModalThread, setVaultModalThread] = useState<MuseThread | null>(
+    null,
+  );
+  const [pendingDelete, setPendingDelete] = useState<MuseThread | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState("");
 
@@ -63,19 +89,50 @@ function ThreadsPage() {
     let active = true;
     void (async () => {
       try {
-        const [sessionResponse, threadsResponse] = await Promise.all([
+        setVaultUnlocked(
+          globalThis.sessionStorage.getItem(
+            "muse_vault_unlocked_session_v1",
+          ) === "true",
+        );
+        const [sessionResponse, threadsResponse, roomsResponse] = await Promise.all([
           fetch("/api/auth/session", { credentials: "same-origin" }),
           fetch("/api/threads", { credentials: "same-origin" }),
+          fetch("/api/rooms", { credentials: "same-origin" }),
         ]);
-        if (sessionResponse.status === 401 || threadsResponse.status === 401) {
+        if (
+          sessionResponse.status === 401 ||
+          threadsResponse.status === 401 ||
+          roomsResponse.status === 401
+        ) {
           globalThis.location.replace("/");
           return;
         }
         if (!sessionResponse.ok) throw new Error("Unable to load the session.");
         if (!threadsResponse.ok) throw new Error(await threadsResponse.text());
+        if (!roomsResponse.ok) throw new Error(await roomsResponse.text());
         const session = await sessionResponse.json() as { isDemo?: boolean };
         const apiThreads = await threadsResponse.json() as unknown[];
+        const apiRooms = await roomsResponse.json() as unknown[];
         if (!Array.isArray(apiThreads)) throw new Error("The thread list is invalid.");
+        if (!Array.isArray(apiRooms)) throw new Error("The room list is invalid.");
+        const roomOptions = apiRooms.flatMap((room) => {
+          const option = toThreadRoomOption(room);
+          return option ? [option] : [];
+        });
+        if (roomOptions.length !== apiRooms.length) {
+          throw new Error("The room list contains an invalid entry.");
+        }
+        const localRooms = session.isDemo
+          ? readDemoArray("muse_rooms_v2")
+              .map(toThreadRoomOption)
+              .filter((room): room is ThreadRoomOption => room !== null)
+          : [];
+        const mergedRooms = [
+          ...localRooms,
+          ...roomOptions.filter((room) =>
+            !localRooms.some((localRoom) => localRoom.id === room.id)
+          ),
+        ];
         const mapped = apiThreads.map(toDemoThread);
         if (mapped.some((thread) => thread === null)) {
           throw new Error("The thread list contains an invalid entry.");
@@ -94,6 +151,7 @@ function ThreadsPage() {
         ].filter((thread) => !thread.isArchived);
         if (active) {
           setIsDemo(Boolean(session.isDemo));
+          setRooms(mergedRooms);
           setThreads(merged);
         }
       } catch (loadError) {
@@ -158,7 +216,6 @@ function ThreadsPage() {
   };
 
   const removeThread = async (thread: MuseThread) => {
-    if (!confirm("Delete this thread?")) return;
     try {
       if (isDemo) {
         const remaining = readDemoArray("muse_threads_v2").filter((item) =>
@@ -204,9 +261,9 @@ function ThreadsPage() {
               </p>
             </div>
             <div className="flex w-full shrink-0 flex-col gap-4 lg:w-auto">
-              <a href="/create" className="group relative inline-flex items-center justify-center gap-3 overflow-hidden rounded-2xl bg-white px-10 py-6 text-[13px] font-bold uppercase tracking-[0.2em] text-black shadow-[0_20px_50px_rgba(255,255,255,0.15)] transition-all hover:-translate-y-2">
+              <button type="button" onClick={() => setShowCreateModal(true)} className="group relative inline-flex items-center justify-center gap-3 overflow-hidden rounded-2xl bg-white px-10 py-6 text-[13px] font-bold uppercase tracking-[0.2em] text-black shadow-[0_20px_50px_rgba(255,255,255,0.15)] transition-all hover:-translate-y-2">
                 <Plus size={18} /> New Synthesis
-              </a>
+              </button>
               <button type="button" onClick={() => globalThis.location.assign("/connections")} className="inline-flex items-center justify-center gap-3 rounded-2xl border border-white/20 bg-transparent px-10 py-4 text-[11px] font-bold uppercase tracking-[0.2em] text-white transition-all hover:border-white/40 hover:bg-white/10">
                 <Users size={16} className="text-indigo-400" /> Parallel Synthesis
               </button>
@@ -334,11 +391,15 @@ function ThreadsPage() {
                   return (
                     <article
                       key={thread.id}
-                      className="relative flex h-[380px] max-w-[350px] min-w-[85vw] shrink-0 snap-start flex-col overflow-hidden rounded-[2.5rem] border border-white/5 text-white transition-all duration-300 hover:border-white/20 md:min-w-[280px] lg:min-w-[320px]"
+                      className="group relative flex h-[380px] max-w-[350px] min-w-[85vw] shrink-0 snap-start cursor-pointer flex-col overflow-hidden rounded-[2.5rem] border border-white/5 text-white transition-all duration-300 hover:border-white/20 md:min-w-[280px] lg:min-w-[320px]"
                       style={{ boxShadow: `0 20px 60px ${hex}33` }}
                       onClick={() => {
-                        if (!thread.isVault) {
-                          globalThis.location.assign(`/threads/${encodeURIComponent(thread.id)}`);
+                        if (thread.isVault && !vaultUnlocked) {
+                          setVaultModalThread(thread);
+                        } else {
+                          globalThis.location.assign(
+                            `/threads/${encodeURIComponent(thread.id)}`,
+                          );
                         }
                       }}
                     >
@@ -347,7 +408,7 @@ function ThreadsPage() {
                           ? <img src={thread.coverImage} alt="" className="h-full w-full object-cover opacity-40 transition-opacity group-hover:opacity-60" />
                           : <div className="h-full w-full opacity-30" style={{ background: `linear-gradient(135deg, ${hex}22, transparent)` }} />}
                         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/40 to-black/80" />
-                        {thread.isVault && (
+                        {thread.isVault && !vaultUnlocked && (
                           <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-gradient-to-b from-black/20 to-black/80">
                             <div className="flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-indigo-400/40 bg-indigo-500/20">
                               <Lock size={32} className="text-indigo-400" />
@@ -357,7 +418,7 @@ function ThreadsPage() {
                           </div>
                         )}
                       </div>
-                      <div className={`relative z-10 flex h-full flex-col justify-between p-6 md:p-7 ${thread.isVault ? "opacity-40" : ""}`}>
+                      <div className={`relative z-10 flex h-full flex-col justify-between p-6 md:p-7 ${thread.isVault && !vaultUnlocked ? "opacity-40 blur-sm" : ""}`}>
                         <div className="mb-4 flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <span className="h-2 w-2 animate-pulse rounded-full" style={{ backgroundColor: hex }} />
@@ -369,7 +430,7 @@ function ThreadsPage() {
                             <button type="button" aria-label="Favorite" onClick={(event) => { event.stopPropagation(); void updateThread(thread, { isFavorited: !thread.isFavorited }); }} className={`flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-md ${thread.isFavorited ? "border-amber-500/40 bg-amber-500/10 text-amber-500" : "border-white/10 bg-black/50 text-gray-400"}`}><Heart size={14} fill={thread.isFavorited ? "currentColor" : "none"} /></button>
                             <button type="button" aria-label="Pin" onClick={(event) => { event.stopPropagation(); void updateThread(thread, { isPinned: !thread.isPinned }); }} className={`flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-md ${thread.isPinned ? "border-blue-500/40 bg-blue-500/10 text-blue-500" : "border-white/10 bg-black/50 text-gray-400"}`}><Pin size={14} fill={thread.isPinned ? "currentColor" : "none"} /></button>
                             <button type="button" aria-label="Archive" onClick={(event) => { event.stopPropagation(); void updateThread(thread, { isArchived: true }); }} className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-black/50 text-gray-400"><Archive size={14} /></button>
-                            <button type="button" aria-label="Delete" onClick={(event) => { event.stopPropagation(); void removeThread(thread); }} className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-black/50 text-gray-600 hover:text-red-400"><Trash2 size={14} /></button>
+                            <button type="button" aria-label="Delete" onClick={(event) => { event.stopPropagation(); setPendingDelete(thread); }} className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-black/50 text-gray-600 hover:text-red-400"><Trash2 size={14} /></button>
                           </div>
                         </div>
                         <div className="mb-6 flex-1">
@@ -394,7 +455,18 @@ function ThreadsPage() {
                               ))}
                             </div>
                           </div>
-                          <a href={`/threads/${encodeURIComponent(thread.id)}`} onClick={(event) => event.stopPropagation()} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-gray-500 hover:border-canvas-primary hover:bg-canvas-primary hover:text-black">
+                          <a
+                            href={`/threads/${encodeURIComponent(thread.id)}`}
+                            aria-label="Open thread"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              if (thread.isVault && !vaultUnlocked) {
+                                event.preventDefault();
+                                setVaultModalThread(thread);
+                              }
+                            }}
+                            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-gray-500 hover:border-canvas-primary hover:bg-canvas-primary hover:text-black"
+                          >
                             <ExternalLink size={12} />
                           </a>
                         </div>
@@ -407,6 +479,37 @@ function ThreadsPage() {
           </div>
         </section>
       </div>
+      {showCreateModal && (
+        <CreateThreadModal
+          isDemo={isDemo}
+          rooms={rooms}
+          onClose={() => setShowCreateModal(false)}
+          onCreated={(threadId) => {
+            setShowCreateModal(false);
+            globalThis.location.assign(
+              `/threads/${encodeURIComponent(threadId)}`,
+            );
+          }}
+        />
+      )}
+      {vaultModalThread && (
+        <VaultGateModal
+          onClose={() => setVaultModalThread(null)}
+          onUnlock={() => {
+            setVaultUnlocked(true);
+            setVaultModalThread(null);
+          }}
+        />
+      )}
+      <ConfirmDeleteModal
+        isOpen={pendingDelete !== null}
+        title="Delete Thread?"
+        description="This thread will be permanently removed from your vault. This action cannot be undone."
+        onConfirm={() => {
+          if (pendingDelete) void removeThread(pendingDelete);
+        }}
+        onCancel={() => setPendingDelete(null)}
+      />
     </main>
   );
 }
