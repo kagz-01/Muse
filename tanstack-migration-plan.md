@@ -104,11 +104,12 @@ and recording any intentional differences or blockers.
 
 - [ ] **Auth/account:** auth, 2FA, password reset/change, user settings/social,
   deletion, export, session, and demo handlers.
-  Source routes and focused unit coverage exist for login, registration, demo,
-  session, reset/forgot password, 2FA, settings, social, export, deletion,
-  change-password, and logout. Demo export now matches Fresh's profile and
-  journal data in JSON and CSV, covered by focused regression tests. Registered
-  PostgreSQL verification remains open.
+  Source routes exist for all listed handlers. Current focused tests cover
+  login/logout/2FA, auth cookie helpers, settings preference merging, social,
+  demo JSON/CSV export, and unauthenticated/demo guards for deletion and password
+  changes. Route-level tests for registration, reset/forgot-password,
+  session/demo, and registered-account writes remain open, as does registered
+  PostgreSQL verification.
 - [ ] **Personal data:** rooms, items, journal, threads, annotations, and
   extraction handlers.
   Room/item/annotation/artifact and journal/thread handlers are ported with
@@ -139,7 +140,7 @@ and recording any intentional differences or blockers.
 - [ ] Apply and verify the 2FA database migration and server-only encryption
   key before enabling 2FA in a deployed environment.
 - [ ] Run full tests, build, and HTTP checks; complete browser checks when the
-  browser connection is available. The 128-test suite and production build
+  browser connection is available. The 132-test suite and production build
   passed. Read-only HTTP smoke checks returned `/` 200, unauthenticated
   `/api/auth/session` 401 (matching Fresh), `/greet/migration-check` 200, and
   an unknown route 404. Full browser/regression verification remains open.
