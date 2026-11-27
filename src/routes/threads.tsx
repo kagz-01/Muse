@@ -409,7 +409,7 @@ function ThreadsPage() {
                           : <div className="h-full w-full opacity-30" style={{ background: `linear-gradient(135deg, ${hex}22, transparent)` }} />}
                         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/40 to-black/80" />
                         {thread.isVault && !vaultUnlocked && (
-                          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-gradient-to-b from-black/20 to-black/80">
+                          <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-gradient-to-b from-black/20 to-black/80">
                             <div className="flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-indigo-400/40 bg-indigo-500/20">
                               <Lock size={32} className="text-indigo-400" />
                             </div>
