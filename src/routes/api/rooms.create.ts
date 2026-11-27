@@ -30,7 +30,10 @@ export const Route = createFileRoute("/api/rooms/create")({
             return new Response("Title is required", { status: 400 });
           }
 
-          const room = await createRoomRecord(userId, input);
+          const room = await createRoomRecord(userId, {
+            ...input,
+            name: input.name,
+          });
           return Response.json({ id: room.id });
         } catch (error) {
           console.error("Room creation request failed:", error);
