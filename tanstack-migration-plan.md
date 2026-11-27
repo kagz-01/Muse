@@ -168,7 +168,9 @@ and recording any intentional differences or blockers.
   `/api/auth/session` 401 (matching Fresh), `/greet/migration-check` 200, and
   an unknown route 404. Full browser/regression verification remains open.
 - [ ] Confirm no TanStack route imports Fresh/Deno code, then remove `fresh/`
-  and Fresh runtime files only after the parity matrix is signed off.
+  and Fresh runtime files only after the parity matrix is signed off. A scan
+  of `src/` found no Fresh or Deno imports; runtime removal remains gated on
+  completion of the full parity sign-off.
 - [ ] Verify README, Docker, scripts, deployment, environment, and package
   configuration describe the TanStack-only app.
 
