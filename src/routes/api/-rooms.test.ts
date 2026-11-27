@@ -3,6 +3,7 @@ import { getSessionUser, isDemoUser } from "../../server/auth";
 import { queryDB } from "../../server/db";
 import { DEMO_ROOMS } from "../../server/rooms";
 import { getRoomsResponse, postRoomsResponse } from "./rooms";
+import { postRoomCreateResponse } from "./rooms.create";
 
 vi.mock("../../server/auth", () => ({
   getSessionUser: vi.fn(),
@@ -131,6 +132,79 @@ describe("rooms API", () => {
       null,
       false,
       [],
+      true,
+      [],
+      { views: 0, wovenCount: 0 },
+      null,
+      false,
+    );
+  });
+
+  it("rejects malformed form requests to the Fresh room-create endpoint", async () => {
+    const response = await postRoomCreateResponse(
+      new Request("https://muse.test/api/rooms/create", {
+        method: "POST",
+        body: "not-form-data",
+      }),
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.text()).resolves.toBe("Invalid form data");
+    expect(queryDB).not.toHaveBeenCalled();
+  });
+
+  it("keeps the Fresh room-create endpoint unavailable to demo users", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue("__demo__");
+    vi.mocked(isDemoUser).mockReturnValue(true);
+
+    const response = await postRoomCreateResponse(
+      new Request("https://muse.test/api/rooms/create", {
+        method: "POST",
+        body: "not-form-data",
+      }),
+    );
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({
+      error: "Demo users cannot create rooms",
+    });
+    expect(queryDB).not.toHaveBeenCalled();
+  });
+
+  it("creates a room from the Fresh multipart form and returns its id", async () => {
+    vi.mocked(queryDB).mockResolvedValue([{
+      id: "room-form",
+      title: "Idea Room",
+    }]);
+    const form = new FormData();
+    form.set("title", "  Idea Room  ");
+    form.set("description", "A new home");
+    form.set("theme_color", "#ff0000");
+    form.set("tags", "thinking, future");
+
+    const response = await postRoomCreateResponse(
+      new Request("https://muse.test/api/rooms/create", {
+        method: "POST",
+        body: form,
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ id: "room-form" });
+    expect(queryDB).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO rooms"),
+      "user-1",
+      "Idea Room",
+      "A new home",
+      null,
+      null,
+      "medium",
+      null,
+      "#ff0000",
+      null,
+      null,
+      false,
+      ["thinking", "future"],
       true,
       [],
       { views: 0, wovenCount: 0 },
