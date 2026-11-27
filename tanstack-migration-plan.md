@@ -62,9 +62,12 @@ and recording any intentional differences or blockers.
   Settings covers profile, appearance, notifications, privacy/2FA, password,
   export, preference reset, logout, and account deletion. `/profile` loads
   live account data and local demo collections, with overview, achievements,
-  creative-signature, and activity views. Source-level parity is complete;
-  remaining registered-account/database and browser interaction verification
-  is open.
+  creative-signature, and activity views. Demo browser checks verified Settings
+  tab navigation, appearance and notification persistence, the 2FA demo guard,
+  Profile views and settings navigation, the `/profile/edit` redirect, and
+  narrow-screen layouts. Password, export, preference-reset, logout, and
+  account-deletion interactions, plus registered-account/database verification,
+  remain open.
 - [ ] **Collaboration and insights:** `/connections`, `/streaks`, `/mirror`,
   `/ai-analysis`. Connections, Streak, Mirror, and AI Analysis routes are
   ported. Mirror and AI Analysis now carry Fresh's metadata titles/descriptions.
