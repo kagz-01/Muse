@@ -71,11 +71,16 @@ and recording any intentional differences or blockers.
 - [ ] **Collaboration and insights:** `/connections`, `/streaks`, `/mirror`,
   `/ai-analysis`. Connections, Streak, Mirror, and AI Analysis routes are
   ported. Mirror and AI Analysis now carry Fresh's metadata titles/descriptions.
-  AI Analysis is wired to the authenticated server helper. Registered DB
-  verification remains open, Connections/Streak browser checks remain open,
-  media controls remain explicit placeholders, Mirror's activity stream remains
-  empty and theme derivation differs from Fresh's active-theme signal, and
-  Fresh's misleading “Publish to Network” wording needs final disposition.
+  AI Analysis is wired to the authenticated server helper. Demo browser checks
+  verified Connections' Discover/Network/Collaborations views, map and profile
+  filter, demo circle-join guard, and 375px layout; Streak's Momentum/Circle/
+  Requests views, text/voice/camera placeholders, and 375px layout. Mirror and
+  AI Analysis also rendered without horizontal overflow at 375px; no AI request
+  was submitted. Registered database verification and deeper collaboration
+  actions remain open. Media controls remain explicit placeholders, Mirror's
+  activity stream remains empty and theme derivation differs from Fresh's
+  active-theme signal, and Fresh's misleading “Publish to Network” wording
+  needs final disposition.
 
 ### 2. Shared components
 
