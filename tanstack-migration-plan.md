@@ -67,7 +67,8 @@ and recording any intentional differences or blockers.
   Profile views and settings navigation, the `/profile/edit` redirect, and
   narrow-screen layouts. Password, export, preference-reset, logout, and
   account-deletion interactions, plus registered-account/database verification,
-  remain open.
+  remain open. The demo JSON/CSV export API now includes Fresh's full demo
+  profile and seeded journal entries; the export/download UI is still unverified.
 - [ ] **Collaboration and insights:** `/connections`, `/streaks`, `/mirror`,
   `/ai-analysis`. Connections, Streak, Mirror, and AI Analysis routes are
   ported. Mirror and AI Analysis now carry Fresh's metadata titles/descriptions.
@@ -105,7 +106,9 @@ and recording any intentional differences or blockers.
   deletion, export, session, and demo handlers.
   Source routes and focused unit coverage exist for login, registration, demo,
   session, reset/forgot password, 2FA, settings, social, export, deletion,
-  change-password, and logout. Registered PostgreSQL verification remains open.
+  change-password, and logout. Demo export now matches Fresh's profile and
+  journal data in JSON and CSV, covered by focused regression tests. Registered
+  PostgreSQL verification remains open.
 - [ ] **Personal data:** rooms, items, journal, threads, annotations, and
   extraction handlers.
   Room/item/annotation/artifact and journal/thread handlers are ported with
@@ -136,7 +139,7 @@ and recording any intentional differences or blockers.
 - [ ] Apply and verify the 2FA database migration and server-only encryption
   key before enabling 2FA in a deployed environment.
 - [ ] Run full tests, build, and HTTP checks; complete browser checks when the
-  browser connection is available. The 126-test suite and production build
+  browser connection is available. The 128-test suite and production build
   passed. Read-only HTTP smoke checks returned `/` 200, unauthenticated
   `/api/auth/session` 401 (matching Fresh), `/greet/migration-check` 200, and
   an unknown route 404. Full browser/regression verification remains open.
