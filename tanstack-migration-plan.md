@@ -136,7 +136,11 @@ and recording any intentional differences or blockers.
 - [ ] **Social/community:** profile visibility, followers, circles/membership,
   community stream, collaborators, collaborations, and perspectives.
   The routes are ported and privacy/ranking/circle/collaboration tests pass;
-  live PostgreSQL and full browser verification remain open.
+  live PostgreSQL and full browser verification remain open. The follower API
+  now returns database-backed profile fields and counts instead of Fresh's
+  in-memory random mock profiles. Demo list/status requests avoid database
+  access, follow status uses the authenticated session identity, and focused
+  tests cover listing and mutations.
 - [ ] **Services/insights:** AI endpoints, health, greeting/joke, mirror, and
   streak APIs.
   AI, health, greeting, mirror, joke, and streak routes are present and focused
