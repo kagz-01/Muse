@@ -81,4 +81,78 @@ describe("account action APIs", () => {
     expect(queryDB).not.toHaveBeenCalled();
     expect(executeDB).not.toHaveBeenCalled();
   });
+
+  it("updates a registered user's password after verifying the old one", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue("registered-user");
+    vi.mocked(queryDB).mockResolvedValue([
+      { password_hash: "current-hash" },
+    ] as never[]);
+    vi.mocked(comparePassword).mockResolvedValue(true);
+    vi.mocked(hashPassword).mockResolvedValue("new-hash");
+
+    const response = await changePasswordResponse(
+      new Request("https://muse.test/api/user/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          oldPassword: "current-password",
+          newPassword: "new-password",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ success: true });
+    expect(executeDB).toHaveBeenCalledWith(
+      "UPDATE users SET password_hash = $1 WHERE id = $2",
+      "new-hash",
+      "registered-user",
+    );
+  });
+
+  it("does not update the password when the old password is incorrect", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue("registered-user");
+    vi.mocked(queryDB).mockResolvedValue([
+      { password_hash: "current-hash" },
+    ] as never[]);
+    vi.mocked(comparePassword).mockResolvedValue(false);
+
+    const response = await changePasswordResponse(
+      new Request("https://muse.test/api/user/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          oldPassword: "wrong-password",
+          newPassword: "new-password",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(403);
+    expect(executeDB).not.toHaveBeenCalled();
+  });
+
+  it("deletes a registered account and clears its session cookie", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue("registered-user");
+
+    const response = await deleteAccountResponse(
+      new Request("https://muse.test/api/user/delete", { method: "DELETE" }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.text()).resolves.toBe(
+      "Account deleted successfully.",
+    );
+    expect(executeDB).toHaveBeenNthCalledWith(
+      1,
+      "DELETE FROM circle_members WHERE user_id = $1",
+      "registered-user",
+    );
+    expect(executeDB).toHaveBeenNthCalledWith(
+      4,
+      "DELETE FROM users WHERE id = $1",
+      "registered-user",
+    );
+    expect(clearSessionCookie).toHaveBeenCalled();
+  });
 });
