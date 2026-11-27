@@ -382,7 +382,7 @@ export default function CommunityJournalPage() {
                   <CommunityEntryCard key={entry.id} entry={entry} />
                 ))}
               </div>
-              {visibleCount < (feed?.entries.length ?? 0) && (
+              {visibleCount < trendingEntries.length && (
                 <div className="flex justify-center pt-6">
                   <button
                     type="button"

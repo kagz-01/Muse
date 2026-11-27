@@ -46,15 +46,17 @@ and recording any intentional differences or blockers.
   `/threads/$id`. Both route groups now port Fresh's primary gallery/detail
   behavior: search and filters, mood/visibility states, favorite/pin/archive,
   create/open/save/delete flows, thread synthesis/artifact tabs, and demo-
-  local/registered branches. Registered PostgreSQL and browser interaction
-  verification remain open.
+  local/registered branches. Demo browser interaction verification is complete
+  for the detail flows; registered PostgreSQL verification remains open.
 - [ ] **Discovery and public/community:** `/discover`, `/journal-community`,
   `/profile/$userId`. Discovery uses live community and journal data, personalized
   ranking, and working Read navigation. Community category tabs now rank/filter
   Trending, Fresh, Popular, and Synthesis entries. Public profiles use live
   privacy-filtered data and recent-synthesis links rather than Fresh's hardcoded
-  mock stats. Card/browser parity and registered-account database verification
-  remain open; journal view counts are unavailable in the current schema.
+  mock stats. Discovery and community demo interactions have now been browser-
+  checked, including narrow-screen overflow; registered-account database
+  verification and public-profile visual parity remain open. Journal view counts
+  are unavailable in the current schema.
 - [ ] **Account and profile:** `/settings`, `/profile`, `/profile/edit`.
   Settings/profile ports exist and `/profile/edit` redirects to `/settings`.
   Settings covers profile, appearance, notifications, privacy/2FA, password,
@@ -146,6 +148,8 @@ Streak capture now supports private items, private journal entries, accepted-par
 - TanStack `/api/community/circles` returns Fresh-compatible circle data for demo and registered users and supports transactional circle creation with founder membership. `/connections` now has Discover (feed/map), Network (collaborator matches and active circles), and Collaborations tabs backed by the community stream, collaborator, collaboration, and circle endpoints; its demo feed and tabs were browser-checked at desktop and 375px. The WisdomMap now includes Fresh's node graph, animated links, focused perspectives, pattern clusters, and sync status; node selection was browser-checked. The stream and collaborator queries honor Fresh's public-profile/accepted-connection visibility rules, and registered-user match/profile fields are derived from public item data rather than placeholders. Registered database flows remain unverified. The collaborations API now returns both Fresh demo sparks and generates registered-user copy from the user's public items. Collaboration card action buttons remain inert, matching Fresh. Neural Link and Parallel Preview are ported; parallel synthesis requires an accepted entanglement and uses only public items. Public Domains cards now match Fresh's static sample; they remain mock-only. The Connections Solo Mode state now follows the app-shell privacy toggle and replaces the communal content with Fresh's Sovereign Silence view.
 
 Matching URL paths do not establish parity for HTTP methods, authorization, persistence, error handling, or page behavior.
+
+- Follow-up parity verification: Discovery's mood/tag filters and 375px layout were browser-checked. Its public `Read` links now fall back to an authenticated, read-only view of entries returned by the privacy-filtered community stream; this fixes the demo stream's mismatch with locally stored journal IDs without making another user's entry editable. Community pagination was checked with synthetic demo records, and category ranking/filter tests pass. `Load More` now compares the visible count with the active category's filtered list, avoiding a no-op button for smaller categories. The combined Journal/Threads and Discovery/community/profile checklist remains open pending registered-account/database verification; Fresh's Like/Share placeholders remain intentionally inert.
 
 TanStack `/api/ai/suggest-emoji` now requires a session and matches Fresh's three-emoji fallback when `GROQ_API_KEY` is absent; when configured, it calls Groq from the server and validates the three-emoji response. TanStack `/api/ai/socratic` now uses the same server-side Groq configuration, passes the user name, recent text, and context items, and surfaces configuration/upstream errors rather than returning a deterministic substitute. Both endpoints share the Groq completion helper; the app deployment configuration exposes the optional secret.
 

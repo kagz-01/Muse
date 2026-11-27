@@ -49,8 +49,65 @@ interface JournalContext {
   items: MuseItem[];
 }
 
+interface CommunityJournalEntry {
+  id: string;
+  authorName: string;
+  authorAvatar: string;
+  content: string;
+  mood: string;
+  tags: string[];
+  createdAt: string;
+  isSynthesis: boolean;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function findCommunityEntry(id: string): Promise<CommunityJournalEntry | null> {
+  const response = await fetch("/api/community/stream", {
+    credentials: "same-origin",
+  });
+  if (response.status === 401) {
+    globalThis.location.replace("/auth?mode=login");
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error(await response.text() || "Unable to load the community entry.");
+  }
+  const payload: unknown = await response.json();
+  if (!isRecord(payload) || !Array.isArray(payload.stream)) {
+    throw new Error("The community stream returned an invalid response.");
+  }
+  const value = payload.stream.find((item) =>
+    isRecord(item) && item.id === id
+  );
+  if (!value) return null;
+  if (
+    !isRecord(value) ||
+    typeof value.content !== "string" ||
+    typeof value.timestamp !== "string" ||
+    !Number.isFinite(new Date(value.timestamp).getTime()) ||
+    !Array.isArray(value.tags) ||
+    !value.tags.every((tag) => typeof tag === "string") ||
+    typeof value.isSynthesis !== "boolean" ||
+    !isRecord(value.author) ||
+    typeof value.author.name !== "string" ||
+    typeof value.author.avatar !== "string" ||
+    typeof value.author.aura !== "string"
+  ) {
+    throw new Error("The community entry has an invalid format.");
+  }
+  return {
+    id,
+    authorName: value.author.name,
+    authorAvatar: value.author.avatar,
+    content: value.content,
+    mood: value.author.aura,
+    tags: value.tags,
+    createdAt: value.timestamp,
+    isSynthesis: value.isSynthesis,
+  };
 }
 
 function toJournalRoomOption(value: unknown): JournalRoomOption | null {
@@ -133,6 +190,7 @@ async function loadJournalContext(isDemo: boolean): Promise<JournalContext> {
 function JournalDetail() {
   const { id } = Route.useParams();
   const [entry, setEntry] = useState<MuseJournalEntry | null>(null);
+  const [communityEntry, setCommunityEntry] = useState<CommunityJournalEntry | null>(null);
   const [body, setBody] = useState("");
   const [mood, setMood] = useState("reflective");
   const [tags, setTags] = useState("");
@@ -162,11 +220,14 @@ function JournalDetail() {
 
   useEffect(() => {
     let active = true;
+    setEntry(null);
+    setCommunityEntry(null);
+    setError("");
     void (async () => {
       try {
         const sessionResponse = await fetch("/api/auth/session", { credentials: "same-origin" });
         if (sessionResponse.status === 401) {
-          globalThis.location.replace("/");
+          globalThis.location.replace("/auth?mode=login");
           return;
         }
         if (!sessionResponse.ok) throw new Error("Unable to load the session.");
@@ -178,7 +239,10 @@ function JournalDetail() {
           if (!active) return;
           setIsDemo(true);
           if (!local) {
-            setError("Journal entry not found in this browser.");
+            const sharedEntry = await findCommunityEntry(id);
+            if (!active) return;
+            if (sharedEntry) setCommunityEntry(sharedEntry);
+            else setError("Journal entry not found in this browser.");
             return;
           }
           setEntry(local);
@@ -198,7 +262,17 @@ function JournalDetail() {
           return;
         }
         const response = await fetch(`/api/journal/${encodeURIComponent(id)}`, { credentials: "same-origin" });
-        if (!response.ok) throw new Error(await response.text() || "Unable to load journal entry.");
+        if (response.status === 404) {
+          const sharedEntry = await findCommunityEntry(id);
+          if (!active) return;
+          if (sharedEntry) {
+            setCommunityEntry(sharedEntry);
+            return;
+          }
+          throw new Error(await response.text() || "Journal entry not found.");
+        } else if (!response.ok) {
+          throw new Error(await response.text() || "Unable to load journal entry.");
+        }
         const remote = toDemoJournalEntry(await response.json(), "");
         if (!remote) throw new Error("The journal entry response is invalid.");
         if (!active) return;
@@ -478,7 +552,58 @@ function JournalDetail() {
           {error}
         </p>
       )}
-      {!entry && !error && <p className="m-auto text-gray-500">Loading reflection...</p>}
+      {!entry && !communityEntry && !error && <p className="m-auto text-gray-500">Loading reflection...</p>}
+      {communityEntry && (
+        <>
+          <header className="flex items-center gap-4 border-b border-white/5 px-6 py-4 md:px-10">
+            <a href="/discover" aria-label="Back to Discovery" className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-gray-400 hover:bg-white/5 hover:text-white">
+              <ArrowLeft size={18} />
+            </a>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-cyan-400">
+                {communityEntry.isSynthesis ? "Community Synthesis" : "Community Reflection"}
+              </p>
+              <p className="font-serif text-sm italic text-white/80">
+                {new Date(communityEntry.createdAt).toLocaleDateString("en-US", {
+                  weekday: "long",
+                  year: "numeric",
+                  month: "long",
+                  day: "numeric",
+                })}
+              </p>
+            </div>
+          </header>
+          <article className="mx-auto w-full max-w-3xl flex-1 px-6 py-10 md:px-12">
+            <div className="mb-8 flex items-center gap-3">
+              {communityEntry.authorAvatar
+                ? <img src={communityEntry.authorAvatar} alt="" className="h-10 w-10 rounded-full object-cover" />
+                : <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10"><User size={18} /></div>}
+              <div>
+                <p className="font-medium">{communityEntry.authorName}</p>
+                <p className="text-xs text-white/50">Shared with the community</p>
+              </div>
+            </div>
+            <span className="mb-4 inline-flex rounded-full bg-white/10 px-3 py-1 text-xs font-semibold capitalize text-cyan-300">
+              {communityEntry.mood}
+            </span>
+            <h1 className="mb-6 break-words text-2xl font-semibold leading-snug md:text-3xl">
+              {communityEntry.content.split("\n")[0]}
+            </h1>
+            <p className="break-words whitespace-pre-wrap font-serif text-lg leading-[1.8] text-white/80">
+              {communityEntry.content}
+            </p>
+            {communityEntry.tags.length > 0 && (
+              <div className="mt-8 flex flex-wrap gap-2">
+                {communityEntry.tags.map((tag) => (
+                  <span key={tag} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-white/70">
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+            )}
+          </article>
+        </>
+      )}
       {entry && (
         <>
           <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/5 bg-[#0a0a0a]/80 px-6 py-4 shadow-2xl backdrop-blur-2xl md:px-10">
