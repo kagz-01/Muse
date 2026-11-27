@@ -203,6 +203,7 @@ function JournalDetail() {
   const [threads, setThreads] = useState<JournalArtifactOption[]>([]);
   const [items, setItems] = useState<MuseItem[]>([]);
   const [isDemo, setIsDemo] = useState(false);
+  const [isExtractingSpark, setIsExtractingSpark] = useState(false);
   const [saved, setSaved] = useState(true);
   const [error, setError] = useState("");
   const [currentInput, setCurrentInput] = useState("");
@@ -423,6 +424,33 @@ function JournalDetail() {
     }
   };
 
+  const extractSpark = async () => {
+    if (!entry || isDemo || isExtractingSpark) return;
+    if (!globalThis.confirm("Extract a non-identifying public spark from this thought? It will be added to your public items for resonance matching.")) {
+      return;
+    }
+
+    setIsExtractingSpark(true);
+    try {
+      const response = await fetch(
+        `/api/journal/${encodeURIComponent(id)}/extract`,
+        { method: "POST", credentials: "same-origin" },
+      );
+      if (!response.ok) {
+        throw new Error(await response.text() || "Failed to extract spark.");
+      }
+      globalThis.alert("Spark successfully extracted and published!");
+    } catch (extractError) {
+      setError(
+        extractError instanceof Error
+          ? extractError.message
+          : String(extractError),
+      );
+    } finally {
+      setIsExtractingSpark(false);
+    }
+  };
+
   const removeAttachment = (attachmentId: string) => {
     setAttachments((current) =>
       current.filter((attachment) => attachment.id !== attachmentId)
@@ -619,6 +647,18 @@ function JournalDetail() {
               </div>
             </div>
             <div className="flex items-center gap-3">
+              {!isDemo && (
+                <button
+                  type="button"
+                  onClick={() => void extractSpark()}
+                  disabled={isExtractingSpark}
+                  aria-label="Extract a public spark"
+                  title="Extract a non-identifying public spark"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-indigo-500/20 text-indigo-300 hover:bg-indigo-500/10 disabled:opacity-50"
+                >
+                  <Sparkles size={16} />
+                </button>
+              )}
               <button type="button" aria-pressed={isPublic} onClick={() => setIsPublic((value) => !value)} className={`flex h-10 w-10 items-center justify-center rounded-full border ${isPublic ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-500" : "border-white/10 text-gray-600 hover:text-white"}`}>
                 {isPublic ? <Globe size={16} /> : <Lock size={16} />}
               </button>

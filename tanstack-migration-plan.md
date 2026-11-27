@@ -113,8 +113,10 @@ and recording any intentional differences or blockers.
 - [ ] **Personal data:** rooms, items, journal, threads, annotations, and
   extraction handlers.
   Room/item/annotation/artifact and journal/thread handlers are ported with
-  unit coverage; isolated database/browser verification exists for key room,
-  item, artifact, and journal/thread flows. Remaining live account coverage is open.
+  unit coverage. Journal hash regeneration, Fresh-compatible public spark
+  extraction, and collaborator thread reads now have route-level regression
+  tests; isolated database/browser verification exists for key room, item,
+  artifact, and journal/thread flows. Remaining live account coverage is open.
 - [ ] **Artifacts/synthesis:** URL ingest, document upload, parse, artifact
   creation, thread synthesis, and parallel synthesis.
   Document/URL upload, extraction, parse, artifact creation, and synthesis
@@ -140,7 +142,7 @@ and recording any intentional differences or blockers.
 - [ ] Apply and verify the 2FA database migration and server-only encryption
   key before enabling 2FA in a deployed environment.
 - [ ] Run full tests, build, and HTTP checks; complete browser checks when the
-  browser connection is available. The 132-test suite and production build
+  browser connection is available. The 139-test suite and production build
   passed. Read-only HTTP smoke checks returned `/` 200, unauthenticated
   `/api/auth/session` 401 (matching Fresh), `/greet/migration-check` 200, and
   an unknown route 404. Full browser/regression verification remains open.

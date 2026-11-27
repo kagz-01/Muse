@@ -69,3 +69,24 @@ export async function completeWithGroq(
 
   return content;
 }
+
+export async function extractPublicSpark(journalText: string): Promise<string> {
+  const content = await completeWithGroq([
+    {
+      role: "system",
+      content: `You are the Muse AI Synthesis Engine.
+The user has written a private journal entry. Extract a concise, profound, universally relatable concept or question derived from it.
+
+Critical rules:
+1. Strip all personally identifiable information, names, places, and highly specific personal scenarios.
+2. Elevate the thought into a general philosophical, creative, or intellectual statement or question.
+3. Keep it under two sentences.
+4. Output only the text of the spark, nothing else.`,
+    },
+    { role: "user", content: journalText },
+  ]);
+  const spark = content.trim();
+  return spark.startsWith('"') && spark.endsWith('"')
+    ? spark.slice(1, -1)
+    : spark;
+}

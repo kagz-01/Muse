@@ -1,3 +1,58 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getSessionUser } from "../../server/auth";import{queryDB}from"../../server/db";
-export const Route=createFileRoute("/api/journal/$id/extract")({server:{handlers:{POST:async({request,params})=>{const userId=await getSessionUser(request);if(!userId)return new Response("Unauthorized",{status:401});const rows=await queryDB("SELECT id,raw_thought,tags,mood FROM journal_entries WHERE id=$1 AND user_id=$2",params.id,userId);if(!rows[0])return new Response("Not found",{status:404});const entry=rows[0] as Record<string,unknown>;const text=String(entry.raw_thought||"");const keywords=[...new Set(text.toLowerCase().match(/[a-z]{5,}/g)||[])].slice(0,12);return Response.json({title:String(text.split(/[.!?]/)[0]||"Untitled extraction").slice(0,120),summary:text.slice(0,500),keywords,tags:Array.isArray(entry.tags)?entry.tags:[],mood:entry.mood||null})}}}});
+import { getSessionUser } from "../../server/auth";
+import { queryDB } from "../../server/db";
+import { extractPublicSpark } from "../../server/groq";
+
+export async function extractJournalSparkResponse(
+  request: Request,
+  journalId: string,
+): Promise<Response> {
+  try {
+    const userId = await getSessionUser(request);
+    if (!userId) return new Response("Unauthorized", { status: 401 });
+
+    const journalRows = await queryDB(
+      "SELECT id, raw_thought FROM journal_entries WHERE id = $1 AND user_id = $2",
+      journalId,
+      userId,
+    );
+    if (!journalRows[0]) {
+      return new Response("Journal entry not found or unauthorized", {
+        status: 404,
+      });
+    }
+
+    const entry = journalRows[0] as Record<string, unknown>;
+    const rawThought = typeof entry.raw_thought === "string"
+      ? entry.raw_thought
+      : "";
+    if (rawThought.length < 10) {
+      return new Response("Journal entry too short to extract a spark", {
+        status: 400,
+      });
+    }
+
+    const spark = await extractPublicSpark(rawThought);
+    const inserted = await queryDB(
+      `INSERT INTO items (user_id, room_id, title, note, is_public)
+       VALUES ($1, NULL, $2, $3, true) RETURNING *`,
+      userId,
+      "Spark of Insight",
+      spark,
+    );
+
+    return Response.json({ success: true, spark: inserted[0] });
+  } catch (error) {
+    console.error("Error extracting spark:", error);
+    return new Response("Internal Server Error", { status: 500 });
+  }
+}
+
+export const Route = createFileRoute("/api/journal/$id/extract")({
+  server: {
+    handlers: {
+      POST: ({ request, params }) =>
+        extractJournalSparkResponse(request, params.id),
+    },
+  },
+});

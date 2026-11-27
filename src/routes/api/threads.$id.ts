@@ -3,13 +3,29 @@ import { getSessionUser, isDemoUser } from "../../server/auth";
 import { executeDB, queryDB } from "../../server/db";
 import { mapThreadRow } from "../../server/threads";
 
+export async function getThreadResponse(
+  request: Request,
+  threadId: string,
+): Promise<Response> {
+  const userId = await getSessionUser(request);
+  if (!userId) return new Response("Unauthorized", { status: 401 });
+  const rows = await queryDB(
+    `SELECT t.* FROM threads t
+     LEFT JOIN rooms r ON r.id = t.room_id
+     LEFT JOIN room_collaborators rc ON rc.room_id = r.id AND rc.user_id = $2
+     WHERE t.id = $1 AND (t.user_id = $2 OR r.user_id = $2 OR rc.user_id = $2)
+     LIMIT 1`,
+    threadId,
+    userId,
+  );
+  return rows[0]
+    ? Response.json(mapThreadRow(rows[0]))
+    : new Response("Not found", { status: 404 });
+}
+
 export const Route = createFileRoute("/api/threads/$id")({
   server: { handlers: {
-    GET: async ({ request, params }) => {
-      const userId=await getSessionUser(request); if(!userId)return new Response("Unauthorized",{status:401});
-      const rows=await queryDB("SELECT t.* FROM threads t LEFT JOIN rooms r ON t.room_id=r.id WHERE t.id=$1 AND (t.user_id=$2 OR r.user_id=$2)",params.id,userId);
-      return rows[0]?Response.json(mapThreadRow(rows[0])):new Response("Not found",{status:404});
-    },
+    GET: ({ request, params }) => getThreadResponse(request, params.id),
     PUT: async ({ request, params }) => {
       const userId=await getSessionUser(request); if(!userId||isDemoUser(userId))return new Response("Unauthorized",{status:401});
       const owned=await queryDB("SELECT t.id FROM threads t JOIN rooms r ON t.room_id=r.id WHERE t.id=$1 AND r.user_id=$2",params.id,userId);
