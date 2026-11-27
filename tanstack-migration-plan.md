@@ -95,7 +95,7 @@ and recording any intentional differences or blockers.
   the browser went offline and returned to normal after reconnecting. The
   profile overlay could not be opened in Observer Mode; registered-account
   verification, notification producers, and offline write queuing remain open.
-- [ ] Upload/extraction flows are ported; room artifacts, documents, URL
+- [x] Upload/extraction flows are ported; room artifacts, documents, URL
   ingestion, and cover images have end-to-end browser/isolated-DB verification.
   Streak media controls remain explicit placeholders as in Fresh.
 
@@ -136,7 +136,10 @@ and recording any intentional differences or blockers.
 - [ ] Apply and verify the 2FA database migration and server-only encryption
   key before enabling 2FA in a deployed environment.
 - [ ] Run full tests, build, and HTTP checks; complete browser checks when the
-  browser connection is available.
+  browser connection is available. The 126-test suite and production build
+  passed. Read-only HTTP smoke checks returned `/` 200, unauthenticated
+  `/api/auth/session` 401 (matching Fresh), `/greet/migration-check` 200, and
+  an unknown route 404. Full browser/regression verification remains open.
 - [ ] Confirm no TanStack route imports Fresh/Deno code, then remove `fresh/`
   and Fresh runtime files only after the parity matrix is signed off.
 - [ ] Verify README, Docker, scripts, deployment, environment, and package
