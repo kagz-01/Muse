@@ -69,7 +69,11 @@ and recording any intentional differences or blockers.
   narrow-screen layouts. Password, export, preference-reset, logout, and
   account-deletion interactions, plus registered-account/database verification,
   remain open. The demo JSON/CSV export API now includes Fresh's full demo
-  profile and seeded journal entries; the export/download UI is still unverified.
+  profile and seeded journal entries. In Observer Mode, the Settings Data tab
+  and export action rendered, the last-export timestamp updated, and browser-
+  context checks returned JSON/CSV attachment headers and expected payload
+  shapes. The harness did not capture a completed browser download, so the
+  download UI remains partially verified.
 - [ ] **Collaboration and insights:** `/connections`, `/streaks`, `/mirror`,
   `/ai-analysis`. Connections, Streak, Mirror, and AI Analysis routes are
   ported. Mirror and AI Analysis now carry Fresh's metadata titles/descriptions.
