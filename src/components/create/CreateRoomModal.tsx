@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as Icons from "lucide-react";
 import { readDemoArray } from "../../utils/demo-storage";
+import { fetchWithOfflineQueue } from "../../utils/sync-queue";
 import EmojiInput from "./EmojiInput";
 
 type Theme = "indigo" | "emerald" | "rose" | "amber" | "cyan" | "slate";
@@ -334,12 +335,12 @@ export default function CreateRoomModal({
         );
         room = storedRoom;
       } else {
-        const response = await fetch("/api/rooms", {
+        const response = await fetchWithOfflineQueue("/api/rooms", {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(roomInput),
-        });
+        }, "room");
         if (!response.ok) {
           throw new Error(await response.text() || `Room creation failed (${response.status}).`);
         }

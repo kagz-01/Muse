@@ -6,6 +6,7 @@ import type { MuseItem, MuseItemAnnotation } from "../server/items";
 import type { MuseRoom } from "../server/rooms";
 import type { MuseThread } from "../server/threads";
 import { readDemoArray, toDemoItem } from "../utils/demo-storage";
+import { fetchWithOfflineQueue } from "../utils/sync-queue";
 
 interface RoomWorkspace {
   room: MuseRoom;
@@ -481,7 +482,7 @@ function DashboardRoomPage() {
         return;
       }
 
-      const response = await fetch("/api/journal", {
+      const response = await fetchWithOfflineQueue("/api/journal", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
@@ -490,7 +491,7 @@ function DashboardRoomPage() {
           threadId: question.threadId,
           synthesizedContext: { question: question.text },
         }),
-      });
+      }, "journal");
       if (!response.ok) throw new Error(await response.text());
       const result = await response.json() as {
         entry?: { blockchainHash?: string };
@@ -526,12 +527,16 @@ function DashboardRoomPage() {
         if (!found) throw new Error("Room not found in your demo collection.");
         globalThis.localStorage.setItem("muse_rooms_v2", JSON.stringify(updatedRooms));
       } else {
-        const response = await fetch(`/api/rooms/${encodeURIComponent(id)}`, {
+        const response = await fetchWithOfflineQueue(
+          `/api/rooms/${encodeURIComponent(id)}`,
+          {
           method: "PUT",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ isPublic }),
-        });
+          },
+          "room",
+        );
         if (!response.ok) {
           throw new Error(await response.text() || "Unable to update room visibility.");
         }
@@ -653,7 +658,7 @@ function DashboardRoomPage() {
         if (!found) throw new Error("The item is no longer in this room.");
         globalThis.localStorage.setItem("muse_items_v2", JSON.stringify(nextRecords));
       } else {
-        const response = await fetch(
+        const response = await fetchWithOfflineQueue(
           `/api/items/${encodeURIComponent(item.id)}/annotate`,
           {
             method: "POST",
@@ -661,6 +666,7 @@ function DashboardRoomPage() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ annotation: text }),
           },
+          "item",
         );
         if (!response.ok) {
           throw new Error(await response.text() || "Unable to post annotation.");
@@ -711,10 +717,14 @@ function DashboardRoomPage() {
         });
         globalThis.localStorage.setItem("muse_threads_v2", JSON.stringify(threads));
       } else {
-        const response = await fetch(`/api/items/${encodeURIComponent(item.id)}`, {
-          method: "DELETE",
-          credentials: "same-origin",
-        });
+        const response = await fetchWithOfflineQueue(
+          `/api/items/${encodeURIComponent(item.id)}`,
+          {
+            method: "DELETE",
+            credentials: "same-origin",
+          },
+          "item",
+        );
         if (!response.ok) {
           throw new Error(await response.text() || "Unable to delete item.");
         }

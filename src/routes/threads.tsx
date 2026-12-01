@@ -15,12 +15,14 @@ import {
   Search,
   Trash2,
   Users,
+  type LucideIcon,
 } from "lucide-react";
 import ConfirmDeleteModal from "../components/modals/ConfirmDeleteModal";
 import VaultGateModal from "../components/rooms/VaultGateModal";
 import CreateThreadModal from "../components/create/CreateThreadModal";
 import type { MuseThread } from "../server/threads";
 import { readDemoArray, toDemoThread } from "../utils/demo-storage";
+import { fetchWithOfflineQueue } from "../utils/sync-queue";
 
 export const Route = createFileRoute("/threads")({ component: ThreadsRoute });
 
@@ -148,7 +150,7 @@ function ThreadsPage() {
           ...mapped.filter((thread): thread is MuseThread =>
             thread !== null && !local.some((item) => item.id === thread.id)
           ),
-        ].filter((thread) => !thread.isArchived);
+        ];
         if (active) {
           setIsDemo(Boolean(session.isDemo));
           setRooms(mergedRooms);
@@ -179,9 +181,14 @@ function ThreadsPage() {
 
   const stats = useMemo(() => ({
     active: threads.length,
-    rooms: new Set(threads.map((thread) => thread.roomId).filter(Boolean)).size,
+    rooms: new Set(threads.flatMap((thread) => thread.sourceRoomIds)).size,
     signals: threads.reduce((sum, thread) => sum + thread.itemIds.length, 0),
   }), [threads]);
+  const statCards: { label: string; value: number; Icon: LucideIcon }[] = [
+    { label: "Active Syntheses", value: stats.active, Icon: Activity },
+    { label: "Connected Rooms", value: stats.rooms, Icon: FolderOpen },
+    { label: "Total Signals", value: stats.signals, Icon: Activity },
+  ];
 
   const updateThread = async (thread: MuseThread, patch: Partial<MuseThread>) => {
     const next = { ...thread, ...patch };
@@ -196,19 +203,22 @@ function ThreadsPage() {
         );
         globalThis.localStorage.setItem("muse_threads_v2", JSON.stringify(updated));
       } else {
-        const response = await fetch(`/api/threads/${encodeURIComponent(thread.id)}`, {
+        const response = await fetchWithOfflineQueue(
+          `/api/threads/${encodeURIComponent(thread.id)}`,
+          {
           method: "PUT",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(patch),
-        });
+          },
+          "thread",
+        );
         if (!response.ok) {
           throw new Error(await response.text() || "Unable to update thread.");
         }
       }
       setThreads((current) =>
         current.map((item) => item.id === thread.id ? next : item)
-          .filter((item) => !item.isArchived)
       );
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : String(updateError));
@@ -224,10 +234,14 @@ function ThreadsPage() {
         );
         globalThis.localStorage.setItem("muse_threads_v2", JSON.stringify(remaining));
       } else {
-        const response = await fetch(`/api/threads/${encodeURIComponent(thread.id)}`, {
+        const response = await fetchWithOfflineQueue(
+          `/api/threads/${encodeURIComponent(thread.id)}`,
+          {
           method: "DELETE",
           credentials: "same-origin",
-        });
+          },
+          "thread",
+        );
         if (!response.ok) throw new Error(await response.text() || "Unable to delete thread.");
       }
       setThreads((current) => current.filter((item) => item.id !== thread.id));
@@ -272,17 +286,13 @@ function ThreadsPage() {
 
           <div className="relative z-10 mt-12 grid grid-cols-1 gap-6 lg:grid-cols-4">
             <div className="grid grid-cols-3 gap-4 lg:col-span-3">
-              {[
-                ["Active Syntheses", stats.active, Activity],
-                ["Connected Rooms", stats.rooms, FolderOpen],
-                ["Total Signals", stats.signals, Activity],
-              ].map(([label, value, Icon]) => (
+              {statCards.map(({ label, value, Icon }) => (
                 <div key={String(label)} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/5 p-5">
                   <div className="absolute inset-0 bg-canvas-primary/5 opacity-0 transition-opacity group-hover:opacity-100" />
                   <p className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-gray-500">
-                    <Icon size={12} /> {String(label)}
+                    <Icon size={12} /> {label}
                   </p>
-                  <p className="text-3xl font-bold tabular-nums tracking-tighter md:text-4xl">{String(value)}</p>
+                  <p className="text-3xl font-bold tabular-nums tracking-tighter md:text-4xl">{value}</p>
                 </div>
               ))}
             </div>
@@ -429,7 +439,7 @@ function ThreadsPage() {
                           <div className="flex items-center gap-1">
                             <button type="button" aria-label="Favorite" onClick={(event) => { event.stopPropagation(); void updateThread(thread, { isFavorited: !thread.isFavorited }); }} className={`flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-md ${thread.isFavorited ? "border-amber-500/40 bg-amber-500/10 text-amber-500" : "border-white/10 bg-black/50 text-gray-400"}`}><Heart size={14} fill={thread.isFavorited ? "currentColor" : "none"} /></button>
                             <button type="button" aria-label="Pin" onClick={(event) => { event.stopPropagation(); void updateThread(thread, { isPinned: !thread.isPinned }); }} className={`flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-md ${thread.isPinned ? "border-blue-500/40 bg-blue-500/10 text-blue-500" : "border-white/10 bg-black/50 text-gray-400"}`}><Pin size={14} fill={thread.isPinned ? "currentColor" : "none"} /></button>
-                            <button type="button" aria-label="Archive" onClick={(event) => { event.stopPropagation(); void updateThread(thread, { isArchived: true }); }} className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-black/50 text-gray-400"><Archive size={14} /></button>
+                            <button type="button" aria-label={thread.isArchived ? "Unarchive thread" : "Archive thread"} aria-pressed={thread.isArchived} onClick={(event) => { event.stopPropagation(); void updateThread(thread, { isArchived: !thread.isArchived }); }} className={`flex h-8 w-8 items-center justify-center rounded-full border border-white/10 ${thread.isArchived ? "bg-gray-500/20 text-gray-400" : "bg-black/50 text-gray-400 hover:bg-white/10 hover:text-white"}`}><Archive size={14} /></button>
                             <button type="button" aria-label="Delete" onClick={(event) => { event.stopPropagation(); setPendingDelete(thread); }} className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-black/50 text-gray-600 hover:text-red-400"><Trash2 size={14} /></button>
                           </div>
                         </div>

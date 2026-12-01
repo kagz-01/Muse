@@ -46,7 +46,7 @@ export async function postForgotPasswordResponse(
     const resendApiKey = process.env.RESEND_API_KEY;
     if (!resendApiKey) {
       console.log(`[MOCK PASSWORD RESET EMAIL] ${resetLink.toString()}`);
-      return new Response("Reset link sent. Check your email.", {
+      return new Response("Reset link sent if email exists.", {
         status: 200,
       });
     }
@@ -88,7 +88,7 @@ export async function postForgotPasswordResponse(
       );
     }
 
-    return new Response("Reset link sent. Check your email.", {
+    return new Response("Reset link sent if email exists.", {
       status: 200,
     });
   } catch (error) {

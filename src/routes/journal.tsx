@@ -7,6 +7,7 @@ import {
   Globe,
   Lightbulb,
   Lock,
+  Link2,
   Plus,
   Pin,
   Search,
@@ -18,6 +19,7 @@ import {
 import ConfirmDeleteModal from "../components/modals/ConfirmDeleteModal";
 import type { MuseJournalEntry } from "../server/journal";
 import { readDemoArray, toDemoJournalEntry } from "../utils/demo-storage";
+import { fetchWithOfflineQueue } from "../utils/sync-queue";
 
 export const Route = createFileRoute("/journal")({ component: JournalRoute });
 
@@ -31,6 +33,24 @@ const moodStyles: Record<string, { label: string; hex: string }> = {
   custom: { label: "Custom", hex: "#6b7280" },
 };
 
+function timeFormat(value: MuseJournalEntry["updatedAt"]): string {
+  const timestamp = value instanceof Date
+    ? value.getTime()
+    : Date.parse(String(value ?? ""));
+  if (!Number.isFinite(timestamp)) return "";
+  const minutes = Math.floor((Date.now() - timestamp) / 60_000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  return new Date(timestamp).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
+}
+
 function JournalRoute() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   return pathname.startsWith("/journal/") ? <Outlet /> : <JournalPage />;
@@ -41,8 +61,9 @@ function demoEntryRecord(entry: MuseJournalEntry) {
     id: entry.id,
     body: entry.rawThought,
     mood: entry.mood ?? "reflective",
+    customMood: entry.customMood,
     tags: entry.tags,
-    linkedItemIds: [],
+    linkedItemIds: entry.linkedItemIds,
     isFavorited: entry.isFavorited,
     isPinned: entry.isPinned,
     isArchived: entry.isArchived,
@@ -93,7 +114,7 @@ function JournalPage() {
             .sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
           if (active) {
             setIsDemo(true);
-            setEntries(local.filter((entry) => !entry.isArchived));
+            setEntries(local);
           }
           return;
         }
@@ -104,7 +125,7 @@ function JournalPage() {
         if (mapped.some((entry) => entry === null)) throw new Error("The journal list contains an invalid entry.");
         if (active) {
           setEntries(mapped.filter((entry): entry is MuseJournalEntry =>
-            entry !== null && !entry.isArchived
+            entry !== null
           ));
         }
       } catch (loadError) {
@@ -120,11 +141,12 @@ function JournalPage() {
     const query = search.trim().toLowerCase();
     return entries.filter((entry) => {
       if (favoritesOnly && !entry.isFavorited) return false;
-      if (moodFilter !== "all" && entry.mood !== moodFilter) return false;
+      if (moodFilter !== "all" && entry.mood !== moodFilter &&
+        !(entry.mood === "custom" && entry.customMood === moodFilter)) return false;
       if (visibilityFilter === "public" && !entry.isPublic) return false;
       if (visibilityFilter === "private" && entry.isPublic) return false;
-      if (filterType === "synthesis" && entry.synthesizedContext === null) return false;
-      if (filterType === "reflections" && entry.synthesizedContext !== null) return false;
+      if (filterType === "synthesis" && entry.type !== "synthesis") return false;
+      if (filterType === "reflections" && entry.type === "synthesis") return false;
       if (query && !entry.rawThought.toLowerCase().includes(query) &&
         !entry.tags.some((tag) => tag.toLowerCase().includes(query))) return false;
       return true;
@@ -137,6 +159,10 @@ function JournalPage() {
     search,
     visibilityFilter,
   ]);
+
+  const customMoods = useMemo(() => Array.from(new Set(entries.flatMap((entry) =>
+    entry.mood === "custom" && entry.customMood ? [entry.customMood] : []
+  ))), [entries]);
 
   const createEntry = async () => {
     if (isCreating) return;
@@ -168,7 +194,7 @@ function JournalPage() {
         if (!mapped) throw new Error("The saved journal entry is invalid.");
         globalThis.location.assign(`/journal/${encodeURIComponent(mapped.id)}`);
       } else {
-        const response = await fetch("/api/journal", {
+        const response = await fetchWithOfflineQueue("/api/journal", {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
@@ -178,7 +204,7 @@ function JournalPage() {
             isPublic: false,
             tags: [],
           }),
-        });
+        }, "journal");
         if (!response.ok) throw new Error(await response.text() || "Unable to save journal entry.");
         const result = await response.json() as { entry: unknown };
         const mapped = toDemoJournalEntry(result.entry, "");
@@ -208,10 +234,12 @@ function JournalPage() {
       globalThis.localStorage.setItem("muse_journal_v2", JSON.stringify(updated));
       setEntries((current) => current.map((item) =>
         item.id === entry.id ? next : item
-      ).filter((item) => !item.isArchived));
+      ));
       return;
     }
-    const response = await fetch(`/api/journal/${encodeURIComponent(entry.id)}`, {
+    const response = await fetchWithOfflineQueue(
+      `/api/journal/${encodeURIComponent(entry.id)}`,
+      {
       method: "PUT",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
@@ -220,11 +248,13 @@ function JournalPage() {
         isPinned: next.isPinned,
         isArchived: next.isArchived,
       }),
-    });
+      },
+      "journal",
+    );
     if (!response.ok) throw new Error(await response.text() || "Unable to update journal entry.");
     setEntries((current) => current.map((item) =>
       item.id === entry.id ? next : item
-    ).filter((item) => !item.isArchived));
+    ));
   };
 
   const deleteEntry = async (entry: MuseJournalEntry) => {
@@ -239,9 +269,10 @@ function JournalPage() {
           JSON.stringify(remaining),
         );
       } else {
-        const response = await fetch(
+        const response = await fetchWithOfflineQueue(
           `/api/journal/${encodeURIComponent(entry.id)}`,
           { method: "DELETE", credentials: "same-origin" },
+          "journal",
         );
         if (!response.ok) {
           throw new Error(await response.text() || "Unable to delete journal entry.");
@@ -423,6 +454,21 @@ function JournalPage() {
                 {moodStyles[value].label}
               </button>
             ))}
+            {customMoods.map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() =>
+                  setMoodFilter((current) => current === value ? "all" : value)}
+                className={`rounded-full border px-4 py-2 text-[10px] font-bold uppercase tracking-widest ${
+                  moodFilter === value
+                    ? "border-white bg-white text-black"
+                    : "border-white/10 bg-white/5 text-gray-500"
+                }`}
+              >
+                {value}
+              </button>
+            ))}
             <label className="flex w-48 items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-3 py-2">
               <Sparkles size={14} className="text-violet-400/60" />
               <input
@@ -467,10 +513,16 @@ function JournalPage() {
             (() => {
               const mood = entry.mood ?? "reflective";
               const config = moodStyles[mood] ?? moodStyles.reflective;
-              const titleLine = entry.rawThought.trim().split(/\r?\n/, 1)[0] || "Untitled";
-              const title = titleLine.length > 60
-                ? `${titleLine.slice(0, 57)}…`
+              const firstLine = entry.rawThought.split(/\r?\n/, 1)[0].trim();
+              const titleLine = entry.rawThought.startsWith("#")
+                ? firstLine.replace("#", "").trim()
+                : firstLine;
+              const title = titleLine.length > 40
+                ? `${titleLine.slice(0, 40)}...`
                 : titleLine;
+              const moodLabel = mood === "custom" && entry.customMood
+                ? entry.customMood
+                : config.label;
               const wordCount = entry.rawThought.trim()
                 .split(/\s+/)
                 .filter(Boolean).length;
@@ -496,18 +548,38 @@ function JournalPage() {
                     <div className="mb-4 flex items-start justify-between">
                       <div>
                         <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.2em] text-gray-400">
-                          {config.label}
+                          {moodLabel}
                         </p>
                         <div className="flex items-center gap-2">
                           <p className="text-[9px] font-bold uppercase tracking-[0.2em] opacity-60">
                             {entry.isPublic ? "Public" : "Private"}
                           </p>
-                          {entry.synthesizedContext !== null && (
+                            {entry.isArchived && (
+                              <>
+                                <span className="text-gray-600">•</span>
+                                <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-gray-400">
+                                  Archived
+                                </p>
+                              </>
+                            )}
+                          {entry.type === "synthesis" && (
                             <>
                               <span className="text-gray-600">•</span>
                               <Zap size={10} className="text-orange-400" />
                             </>
                           )}
+                          {!entry.rawThought.trim() && (
+                            <>
+                              <span className="text-gray-600">•</span>
+                              <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-amber-400">
+                                Draft
+                              </p>
+                            </>
+                          )}
+                          <span className="text-gray-600">•</span>
+                          <p className="text-[9px] font-mono text-gray-500">
+                            {timeFormat(entry.updatedAt)}
+                          </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-1">
@@ -543,12 +615,16 @@ function JournalPage() {
                         </button>
                         <button
                           type="button"
-                          aria-label="Archive"
+                          aria-label={entry.isArchived ? "Unarchive entry" : "Archive entry"}
                           onClick={(event) => {
                             event.stopPropagation();
-                            void updateEntry(entry, { isArchived: true });
+                            void updateEntry(entry, { isArchived: !entry.isArchived });
                           }}
-                          className="flex h-8 w-8 items-center justify-center rounded-full text-gray-500 hover:bg-white/10 hover:text-white"
+                          className={`flex h-8 w-8 items-center justify-center rounded-full ${
+                            entry.isArchived
+                              ? "bg-gray-500/20 text-gray-300"
+                              : "text-gray-500 hover:bg-white/10 hover:text-white"
+                          }`}
                         >
                           <Archive size={14} />
                         </button>
@@ -566,7 +642,7 @@ function JournalPage() {
                       </div>
                     </div>
                     <h3 className="mb-3 line-clamp-2 text-xl font-bold leading-tight tracking-tight text-white">
-                      {title}
+                      {title || <span className="italic opacity-40">Empty depth</span>}
                     </h3>
                     <p className="mb-auto line-clamp-3 font-serif text-sm italic leading-relaxed text-gray-300 opacity-80">
                       {entry.rawThought.replace(/\r?\n+/g, " ").trim()}
@@ -580,9 +656,15 @@ function JournalPage() {
                           className="rounded-full bg-white/10 px-3 py-1 text-[10px] font-bold"
                           style={{ color: config.hex }}
                         >
-                          {config.label}
+                          {moodLabel}
                         </span>
                       </div>
+                      {entry.linkedItemIds.length > 0 && (
+                        <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-widest opacity-60">
+                          <Link2 size={12} />
+                          {entry.linkedItemIds.length} artifacts
+                        </div>
+                      )}
                       {entry.tags.length > 0 && (
                         <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-widest opacity-60">
                           <Lightbulb size={12} />

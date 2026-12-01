@@ -87,21 +87,21 @@ export async function createParallelSynthesisResponse(
     }
 
     const [userItems, partnerItems] = await Promise.all([
-      queryDB<{ title: string | null; note: string | null; type: string | null }>(
-        `SELECT title, note, type FROM items
+      queryDB<{ title: string | null; note: string | null }>(
+        `SELECT title, note FROM items
          WHERE user_id = $1 AND is_public = true
          LIMIT 50`,
         userId,
       ),
-      queryDB<{ title: string | null; note: string | null; type: string | null }>(
-        `SELECT title, note, type FROM items
+      queryDB<{ title: string | null; note: string | null }>(
+        `SELECT title, note FROM items
          WHERE user_id = $1 AND is_public = true
          LIMIT 50`,
         partnerId,
       ),
     ]);
     const formatItems = (
-      items: { title: string | null; note: string | null; type: string | null }[],
+      items: { title: string | null; note: string | null }[],
     ) => items.map((item) => `${item.title ?? ""}: ${item.note ?? ""}`).join("\n");
     const userData = formatItems(userItems);
     const partnerData = formatItems(partnerItems);

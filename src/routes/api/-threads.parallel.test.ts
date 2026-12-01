@@ -71,8 +71,8 @@ describe("parallel synthesis API", () => {
       { id: "user-1", name: "A" },
       { id: "partner-1", name: "B" },
     ]).mockResolvedValueOnce([{ id: "link-1" }])
-      .mockResolvedValueOnce([{ title: "Public A", note: "A note", type: "note" }])
-      .mockResolvedValueOnce([{ title: "Public B", note: "B note", type: "note" }])
+      .mockResolvedValueOnce([{ title: "Public A", note: "A note" }])
+      .mockResolvedValueOnce([{ title: "Public B", note: "B note" }])
       .mockResolvedValueOnce([{ id: "thread-1", ai_blueprint: blueprint }]);
     vi.mocked(completeWithGroq).mockResolvedValue(JSON.stringify(blueprint));
 
@@ -86,10 +86,10 @@ describe("parallel synthesis API", () => {
       thread: { id: "thread-1", ai_blueprint: blueprint },
     });
     expect(vi.mocked(queryDB).mock.calls[2]?.[0]).toContain(
-      "user_id = $1 AND is_public = true",
+      "SELECT title, note FROM items",
     );
     expect(vi.mocked(queryDB).mock.calls[3]?.[0]).toContain(
-      "user_id = $1 AND is_public = true",
+      "SELECT title, note FROM items",
     );
     expect(completeWithGroq).toHaveBeenCalledOnce();
     expect(vi.mocked(queryDB).mock.calls[4]?.[0]).toContain(

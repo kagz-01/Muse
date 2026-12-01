@@ -5,8 +5,12 @@ import { queryDB } from "../../server/db";
 import {
   createJournalEntryResponse,
 } from "./journal";
-import { updateJournalEntryResponse } from "./journal.$id";
+import {
+  getJournalEntryResponse,
+  updateJournalEntryResponse,
+} from "./journal.$id";
 import { extractJournalSparkResponse } from "./journal.$id.extract";
+import { mapJournalRow } from "../../server/journal";
 
 vi.mock("../../server/auth", () => ({
   getSessionUser: vi.fn(),
@@ -68,6 +72,19 @@ describe("journal APIs", () => {
     expect(queryDB).not.toHaveBeenCalled();
   });
 
+  it("returns not found for demo journal details without querying the database", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue("__demo__");
+    vi.mocked(isDemoUser).mockReturnValue(true);
+
+    const response = await getJournalEntryResponse(
+      new Request("https://muse.test/api/journal/journal-1"),
+      "journal-1",
+    );
+
+    expect(response.status).toBe(404);
+    expect(queryDB).not.toHaveBeenCalled();
+  });
+
   it("regenerates the blockchain hash when journal content changes", async () => {
     const rawThought = "Updated journal content";
     vi.mocked(queryDB).mockResolvedValueOnce([{
@@ -96,6 +113,44 @@ describe("journal APIs", () => {
     ]);
   });
 
+  it("persists a custom mood in journal metadata", async () => {
+    vi.mocked(queryDB).mockResolvedValueOnce([{
+      id: "journal-1",
+      user_id: "user-1",
+      raw_thought: "A reflection",
+      synthesized_context: { customMood: "hopeful" },
+      tags: [],
+    }]);
+
+    const response = await updateJournalEntryResponse(
+      new Request("https://muse.test/api/journal/journal-1", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customMood: "hopeful" }),
+      }),
+      "journal-1",
+    );
+
+    expect(response.status).toBe(200);
+    expect(vi.mocked(queryDB).mock.calls[0]?.[0]).toContain("synthesized_context");
+    expect(vi.mocked(queryDB).mock.calls[0]?.slice(1)).toEqual([
+      JSON.stringify({ customMood: "hopeful" }),
+      "journal-1",
+      "user-1",
+    ]);
+    await expect(response.json()).resolves.toMatchObject({
+      entry: { customMood: "hopeful" },
+    });
+  });
+
+  it("infers legacy synthesis entries from their stored synthesis metadata", () => {
+    expect(mapJournalRow({
+      id: "journal-synthesis",
+      user_id: "user-1",
+      synthesized_context: { keyInsights: ["A pattern"] },
+    })).toMatchObject({ type: "synthesis" });
+  });
+
   it("does not extract a spark from a journal entry the caller cannot access", async () => {
     vi.mocked(queryDB).mockResolvedValueOnce([]);
     const fetch = vi.fn();
@@ -109,6 +164,24 @@ describe("journal APIs", () => {
     );
 
     expect(response.status).toBe(404);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("rejects spark extraction for demo sessions before database or AI access", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue("__demo__");
+    vi.mocked(isDemoUser).mockReturnValue(true);
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+
+    const response = await extractJournalSparkResponse(
+      new Request("https://muse.test/api/journal/journal-1/extract", {
+        method: "POST",
+      }),
+      "journal-1",
+    );
+
+    expect(response.status).toBe(403);
+    expect(queryDB).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
   });
 

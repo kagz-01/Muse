@@ -10,6 +10,10 @@ services:
       - DATABASE_URL=${DATABASE_URL:-}
       - AI_ENGINE_URL=http://ai-engine:8000
       - BLOCKCHAIN_URL=http://blockchain-security:3000
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - RESEND_API_KEY=${RESEND_API_KEY:-}
+      - EMAIL_FROM=${EMAIL_FROM:-noreply@muse.app}
+      - MUSE_TOTP_ENCRYPTION_KEY=${MUSE_TOTP_ENCRYPTION_KEY:-}
     depends_on:
       - ai-engine
       - blockchain-security

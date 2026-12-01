@@ -12,6 +12,7 @@ import {
   Waves,
   Zap,
 } from "lucide-react";
+import { ACTIVE_THEMES } from "./active-themes";
 
 type WisdomNode = {
   id: string;
@@ -42,15 +43,6 @@ const perspectives = [
     content: "I agree, but we also need to consider how political stress impacts our close relationships.",
     alignCount: 42,
   },
-];
-
-const activeThemes = [
-  "Politics",
-  "Relationships",
-  "Psychology",
-  "Community",
-  "Civic Duty",
-  "Attachment Styles",
 ];
 
 const connections = nodes.flatMap((node) =>
@@ -358,7 +350,7 @@ export default function WisdomMap({
                 Active Shared Themes
               </h4>
               <div className="flex flex-wrap gap-3">
-                {activeThemes.map((theme) => (
+                {ACTIVE_THEMES.map((theme) => (
                   <span
                     key={theme}
                     className="rounded-xl border border-white/5 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-widest text-gray-400 shadow-lg"

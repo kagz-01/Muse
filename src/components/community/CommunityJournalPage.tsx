@@ -279,7 +279,7 @@ export default function CommunityJournalPage() {
   const card = "rounded-2xl border border-white/10 bg-slate-900/50 p-6";
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-white/5 via-transparent to-white/5 text-white">
+    <div className="min-h-screen bg-gradient-to-b from-white/5 via-transparent to-white/5 pb-28 text-white">
       <section className="relative overflow-hidden px-6 py-16 md:px-10 md:py-24">
         <div className="absolute inset-0 overflow-hidden">
           <div className="absolute inset-0 bg-gradient-to-r from-canvas-primary/20 via-transparent to-purple-500/20" />

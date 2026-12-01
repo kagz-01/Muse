@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getSessionUser, isDemoUser } from "../../server/auth";
-import { executeDB, queryDB } from "../../server/db";
+import { queryDB, withTransaction } from "../../server/db";
 import { mapThreadRow } from "../../server/threads";
 
 export async function getThreadResponse(
@@ -9,6 +9,7 @@ export async function getThreadResponse(
 ): Promise<Response> {
   const userId = await getSessionUser(request);
   if (!userId) return new Response("Unauthorized", { status: 401 });
+  if (isDemoUser(userId)) return new Response("Not found", { status: 404 });
   const rows = await queryDB(
     `SELECT t.* FROM threads t
      LEFT JOIN rooms r ON r.id = t.room_id
@@ -21,6 +22,44 @@ export async function getThreadResponse(
   return rows[0]
     ? Response.json(mapThreadRow(rows[0]))
     : new Response("Not found", { status: 404 });
+}
+
+export async function deleteThreadResponse(
+  request: Request,
+  threadId: string,
+): Promise<Response> {
+  const userId = await getSessionUser(request);
+  if (!userId || isDemoUser(userId)) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+
+  try {
+    const deleted = await withTransaction(async (client) => {
+      const owned = await client.query(
+        `SELECT t.id
+         FROM threads t
+         JOIN rooms r ON t.room_id = r.id
+         WHERE t.id = $1 AND r.user_id = $2
+         FOR UPDATE OF t`,
+        [threadId, userId],
+      );
+      if (!owned.rowCount) return false;
+
+      await client.query(
+        "DELETE FROM journal_entries WHERE thread_id = $1",
+        [threadId],
+      );
+      await client.query("DELETE FROM threads WHERE id = $1", [threadId]);
+      return true;
+    });
+
+    return deleted
+      ? Response.json({ success: true })
+      : new Response("Not found", { status: 404 });
+  } catch (error) {
+    console.error("Error deleting thread:", error);
+    return new Response("Internal Server Error", { status: 500 });
+  }
 }
 
 export const Route = createFileRoute("/api/threads/$id")({
@@ -37,12 +76,7 @@ export const Route = createFileRoute("/api/threads/$id")({
       values.push(params.id);const rows=await queryDB(`UPDATE threads SET ${clauses.join(",")} WHERE id=$${values.length} RETURNING *`,...values);
       return rows[0]?Response.json({success:true,thread:mapThreadRow(rows[0])}):new Response("Not found",{status:404});
     },
-    DELETE: async ({ request, params }) => {
-      const userId=await getSessionUser(request);if(!userId||isDemoUser(userId))return new Response("Unauthorized",{status:401});
-      const owned=await queryDB("SELECT t.id FROM threads t JOIN rooms r ON t.room_id=r.id WHERE t.id=$1 AND r.user_id=$2",params.id,userId);
-      if(!owned[0])return new Response("Not found",{status:404});
-      await executeDB("DELETE FROM journal_entries WHERE thread_id=$1",params.id);await executeDB("DELETE FROM threads WHERE id=$1",params.id);
-      return Response.json({success:true});
-    },
+    DELETE: ({ request, params }) =>
+      deleteThreadResponse(request, params.id),
   }},
 });

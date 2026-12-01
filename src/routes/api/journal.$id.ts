@@ -53,6 +53,12 @@ export async function updateJournalEntryResponse(
   }
 
   const contextUpdates: Record<string, unknown> = {};
+  if (body.customMood !== undefined) {
+    if (typeof body.customMood !== "string") {
+      return new Response("Custom mood must be text", { status: 400 });
+    }
+    contextUpdates.customMood = body.customMood;
+  }
   if (body.attachments !== undefined) {
     const attachments = parseJournalAttachments(body.attachments);
     if (!attachments) return new Response("Invalid attachments", { status: 400 });
@@ -80,14 +86,28 @@ export async function updateJournalEntryResponse(
     : new Response("Not found", { status: 404 });
 }
 
+export async function getJournalEntryResponse(
+  request: Request,
+  entryId: string,
+): Promise<Response> {
+  const userId = await getSessionUser(request);
+  if (!userId) return new Response("Unauthorized", { status: 401 });
+  if (isDemoUser(userId)) return new Response("Not found", { status: 404 });
+
+  const rows = await queryDB(
+    "SELECT * FROM journal_entries WHERE id = $1 AND user_id = $2",
+    entryId,
+    userId,
+  );
+  return rows[0]
+    ? Response.json(mapJournalRow(rows[0]))
+    : new Response("Not found", { status: 404 });
+}
+
 export const Route = createFileRoute("/api/journal/$id")({
   server: { handlers: {
-    GET: async ({ request, params }) => {
-      const userId = await getSessionUser(request);
-      if (!userId) return new Response("Unauthorized", { status: 401 });
-      const rows = await queryDB("SELECT * FROM journal_entries WHERE id=$1 AND user_id=$2", params.id, userId);
-      return rows[0] ? Response.json(mapJournalRow(rows[0])) : new Response("Not found", { status: 404 });
-    },
+    GET: ({ request, params }) =>
+      getJournalEntryResponse(request, params.id),
     PUT: ({ request, params }) => updateJournalEntryResponse(request, params.id),
     DELETE: async ({ request, params }) => {
       const userId = await getSessionUser(request);

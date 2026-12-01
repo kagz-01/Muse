@@ -16,6 +16,7 @@ import {
 import type { MuseRoom } from "../server/rooms";
 import EmojiInput from "../components/create/EmojiInput";
 import { readDemoArray } from "../utils/demo-storage";
+import { fetchWithOfflineQueue } from "../utils/sync-queue";
 
 type Theme = "indigo" | "emerald" | "rose" | "amber" | "cyan" | "slate";
 const GALLERY_READY_KEY = "muse_rooms_gallery_initialized_v1";
@@ -271,10 +272,14 @@ function RoomEditPage() {
           }
         }
 
-        const response = await fetch(`/api/rooms/${encodeURIComponent(id)}`, {
+        const response = await fetchWithOfflineQueue(
+          `/api/rooms/${encodeURIComponent(id)}`,
+          {
           credentials: "same-origin",
           signal: controller.signal,
-        });
+          },
+          "room",
+        );
         if (!response.ok) {
           throw new Error(await response.text() || "Room not found.");
         }
@@ -345,12 +350,16 @@ function RoomEditPage() {
         globalThis.localStorage.setItem(GALLERY_READY_KEY, "true");
         updated = readRoom(nextRecords.find((record) => record.id === id));
       } else {
-        const response = await fetch(`/api/rooms/${encodeURIComponent(id)}`, {
+        const response = await fetchWithOfflineQueue(
+          `/api/rooms/${encodeURIComponent(id)}`,
+          {
           method: "PUT",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(updates),
-        });
+          },
+          "room",
+        );
         if (!response.ok) {
           throw new Error(await response.text() || "Unable to save room.");
         }
@@ -380,10 +389,14 @@ function RoomEditPage() {
         globalThis.localStorage.setItem("muse_rooms_v2", JSON.stringify(nextRecords));
         globalThis.localStorage.setItem(GALLERY_READY_KEY, "true");
       } else {
-        const response = await fetch(`/api/rooms/${encodeURIComponent(id)}`, {
-          method: "DELETE",
-          credentials: "same-origin",
-        });
+        const response = await fetchWithOfflineQueue(
+          `/api/rooms/${encodeURIComponent(id)}`,
+          {
+            method: "DELETE",
+            credentials: "same-origin",
+          },
+          "room",
+        );
         if (!response.ok) {
           throw new Error(await response.text() || "Unable to delete room.");
         }

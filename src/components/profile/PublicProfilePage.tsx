@@ -221,7 +221,7 @@ export default function PublicProfilePage({ userId }: { userId: string }) {
   const maxTagCount = Math.max(1, ...(stats?.topTags.map((tag) => tag.count) ?? []));
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 pb-12 text-white">
+    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 pb-28 text-white">
       <div className="h-32 border-b border-white/10 bg-gradient-to-r from-canvas-primary/20 to-purple-600/20" />
       <div className="mx-auto max-w-5xl px-6 -mt-16">
         {loading ? (

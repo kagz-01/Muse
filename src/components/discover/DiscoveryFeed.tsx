@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
-  Compass,
   Eye,
   Filter,
   Heart,
@@ -9,6 +8,8 @@ import {
   Share2,
   Sparkles,
   TrendingUp,
+  User,
+  Zap,
 } from "lucide-react";
 import type { MuseJournalEntry } from "../../server/journal";
 import { readDemoArray, toDemoJournalEntry } from "../../utils/demo-storage";
@@ -26,12 +27,16 @@ type PublicPost = {
   authorName: string;
   authorAvatar: string;
   mood: string;
+  customMood?: string;
+  isSynthesis: boolean;
   tags: string[];
   timestamp: string;
   alignCount: number;
   challengeCount: number;
   viewCount: number;
   isFavorited: boolean;
+  isArchived?: boolean;
+  isVaulted?: boolean;
 };
 
 type DiscoveryData = {
@@ -47,6 +52,14 @@ const MOODS = [
   "alive",
   "charged",
 ];
+
+const moodColors: Record<string, string> = {
+  reflective: "text-indigo-300",
+  grounded: "text-green-300",
+  charged: "text-cyan-300",
+  anxious: "text-red-300",
+  custom: "text-white/80",
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -67,6 +80,10 @@ function parsePublicPost(value: unknown): PublicPost | null {
     mood: typeof author.aura === "string"
       ? author.aura
       : typeof value.mood === "string" ? value.mood : "reflective",
+    customMood: typeof value.customMood === "string"
+      ? value.customMood
+      : undefined,
+    isSynthesis: value.isSynthesis === true,
     tags,
     timestamp: typeof value.timestamp === "string" ? value.timestamp : "",
     alignCount: typeof value.alignCount === "number" ? value.alignCount : 0,
@@ -78,19 +95,27 @@ function parsePublicPost(value: unknown): PublicPost | null {
   };
 }
 
-function postFromLocalEntry(entry: MuseJournalEntry): PublicPost {
+function postFromLocalEntry(
+  entry: MuseJournalEntry,
+  isVaulted: boolean,
+): PublicPost {
   return {
     id: entry.id,
     content: entry.rawThought,
     authorName: "You",
     authorAvatar: "",
     mood: entry.mood || "reflective",
+    customMood: entry.customMood,
+    isSynthesis: entry.type === "synthesis" ||
+      Boolean(entry.synthesizedContext),
     tags: entry.tags,
     timestamp: String(entry.createdAt ?? ""),
     alignCount: 0,
     challengeCount: 0,
     viewCount: 0,
     isFavorited: entry.isFavorited,
+    isArchived: entry.isArchived,
+    isVaulted,
   };
 }
 
@@ -152,18 +177,30 @@ export default function DiscoveryFeed() {
         }
         const journalEntries = mappedEntries
           .filter((entry): entry is MuseJournalEntry => entry !== null);
-        const localEntries = isDemo
-          ? readDemoArray("muse_journal_v2")
-            .map((entry) => toDemoJournalEntry(entry, "demo-user"))
-            .filter((entry): entry is MuseJournalEntry => entry !== null)
-          : [];
+        const localRecords = isDemo ? readDemoArray("muse_journal_v2") : [];
+        const vaultedEntryIds = new Set(
+          localRecords
+            .filter((record) =>
+              isRecord(record.vault) && record.vault.isVaulted === true
+            )
+            .map((record) => record.id)
+            .filter((id): id is string => typeof id === "string"),
+        );
+        const localEntries = localRecords
+          .map((entry) => toDemoJournalEntry(entry, "demo-user"))
+          .filter((entry): entry is MuseJournalEntry => entry !== null);
         const mergedEntries = new Map<string, MuseJournalEntry>();
         for (const entry of [...journalEntries, ...localEntries]) {
           mergedEntries.set(entry.id, entry);
         }
         const localPublicPosts = localEntries
-          .filter((entry) => entry.isPublic)
-          .map(postFromLocalEntry);
+          .filter((entry) =>
+            entry.isPublic && !entry.isArchived &&
+            !vaultedEntryIds.has(entry.id)
+          )
+          .map((entry) =>
+            postFromLocalEntry(entry, vaultedEntryIds.has(entry.id))
+          );
         const mergedPosts = new Map<string, PublicPost>();
         for (const post of [
           ...posts.filter((entry): entry is PublicPost => entry !== null),
@@ -302,56 +339,78 @@ export default function DiscoveryFeed() {
       {recommendations.length > 0 ? (
         <section className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {recommendations.map((post) => (
-            <article key={post.id} className="flex h-full flex-col rounded-2xl border border-[var(--muse-border)] bg-[var(--muse-surface)] p-6 transition hover:border-canvas-primary/40">
-              {post.reason && <span className="mb-3 w-fit rounded-full bg-gradient-to-r from-cyan-500 to-purple-600 px-3 py-1 text-xs font-semibold text-white">{post.reason}</span>}
-              <div className="mb-4 flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--muse-surface-soft)]">
-                  {post.authorAvatar
-                    ? <img src={post.authorAvatar} alt="" className="h-full w-full object-cover" />
-                    : <Compass size={18} className="text-[var(--muse-muted)]" />}
+            <div key={post.id} className="group relative">
+              {post.reason && (
+                <span className="absolute -top-3 left-4 z-10 flex items-center gap-1 rounded-full bg-gradient-to-r from-cyan-500 to-purple-600 px-3 py-1 text-xs font-semibold text-white shadow-lg">
+                  <TrendingUp size={12} />
+                  {post.reason}
+                </span>
+              )}
+              {post.recommendationScore && (
+                <span className="absolute right-4 top-4 z-10 rounded-full bg-black/50 px-3 py-1 text-xs font-bold text-white backdrop-blur">
+                  {Math.round(post.recommendationScore)}%
+                </span>
+              )}
+              <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-[var(--muse-border)] bg-[var(--muse-surface)] p-6 transition-all duration-300 hover:border-white/20">
+                <div className="mb-4 flex items-center justify-between">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--muse-surface-soft)]">
+                      {post.authorAvatar
+                        ? <img src={post.authorAvatar} alt="" className="h-full w-full object-cover" />
+                        : <User size={18} className="text-[var(--muse-muted)]" />}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{post.authorName}</p>
+                      <p className="text-xs text-[var(--muse-muted)]">{postTime(post) ? new Date(postTime(post)).toLocaleDateString() : "Recently"}</p>
+                    </div>
+                  </div>
+                  {post.isSynthesis && (
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/20">
+                      <Zap size={16} className="text-amber-400" />
+                    </span>
+                  )}
                 </div>
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{post.authorName}</p>
-                  <p className="text-xs text-[var(--muse-muted)]">{postTime(post) ? new Date(postTime(post)).toLocaleDateString() : "Recently"}</p>
+                <span className={`mb-3 w-fit rounded-full bg-white/10 px-3 py-1 text-xs font-semibold capitalize ${moodColors[post.mood] ?? "text-indigo-300"}`}>
+                  {post.customMood || post.mood}
+                </span>
+                <h2 className="mb-2 line-clamp-2 text-lg font-semibold">{post.content.split("\n")[0].slice(0, 50)}</h2>
+                <p className="mb-4 line-clamp-3 flex-1 text-sm text-[var(--muse-muted)]">{post.content.length > 150 ? `${post.content.slice(0, 150)}...` : post.content}</p>
+                {post.tags.length > 0 && <div className="mb-4 flex flex-wrap gap-1">{post.tags.slice(0, 3).map((tag) => <span key={tag} className="rounded-full bg-[var(--muse-surface-soft)] px-2 py-1 text-xs text-[var(--muse-muted)]">#{tag}</span>)}{post.tags.length > 3 && <span className="px-2 py-1 text-xs text-[var(--muse-muted)]">+{post.tags.length - 3}</span>}</div>}
+                <div className="mb-4 flex items-center justify-between border-t border-white/10 py-4 text-xs text-[var(--muse-muted)]">
+                  <div className="flex gap-4">
+                    <span className="flex items-center gap-1"><Eye size={14} /> {post.viewCount}</span>
+                    <span className="flex items-center gap-1"><Heart size={14} className={post.isFavorited ? "fill-red-500 text-red-500" : ""} /> {post.isFavorited ? 1 : 0}</span>
+                  </div>
                 </div>
-              </div>
-              <span className="mb-3 w-fit rounded-full bg-[var(--muse-surface-soft)] px-3 py-1 text-xs font-semibold capitalize text-canvas-primary">{post.mood}</span>
-              <h2 className="mb-2 line-clamp-2 text-lg font-semibold">{post.content.split("\n")[0].slice(0, 50)}</h2>
-              <p className="mb-4 line-clamp-3 flex-1 text-sm text-[var(--muse-muted)]">{post.content.length > 150 ? `${post.content.slice(0, 150)}...` : post.content}</p>
-              {post.tags.length > 0 && <div className="mb-4 flex flex-wrap gap-1">{post.tags.slice(0, 3).map((tag) => <span key={tag} className="rounded-full bg-[var(--muse-surface-soft)] px-2 py-1 text-xs text-[var(--muse-muted)]">#{tag}</span>)}{post.tags.length > 3 && <span className="px-2 py-1 text-xs text-[var(--muse-muted)]">+{post.tags.length - 3}</span>}</div>}
-              <div className="flex items-center gap-4 border-t border-[var(--muse-border)] pt-4 text-xs text-[var(--muse-muted)]">
-                <span className="flex items-center gap-1"><Eye size={14} /> {post.viewCount}</span>
-                <span className="flex items-center gap-1"><Heart size={14} /> {post.isFavorited ? 1 : 0}</span>
-                {post.recommendationScore && <span className="ml-auto flex items-center gap-1 text-cyan-400"><TrendingUp size={13} /> {Math.round(post.recommendationScore)}% match</span>}
-              </div>
-              <div className="mt-4 flex gap-2">
-                <button
-                  type="button"
-                  className={`flex-1 flex items-center justify-center gap-1 rounded-lg px-3 py-2 transition-all ${
-                    post.isFavorited
-                      ? "bg-red-500/20 text-red-400 hover:bg-red-500/30"
-                      : "bg-[var(--muse-surface-soft)] text-[var(--muse-muted)] hover:bg-white/10"
-                  }`}
-                >
-                  <Heart size={14} className={post.isFavorited ? "fill-current" : ""} />
-                  <span className="text-xs font-medium">Like</span>
-                </button>
-                <button
-                  type="button"
-                  className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-[var(--muse-surface-soft)] px-3 py-2 text-[var(--muse-muted)] transition-all hover:bg-white/10 hover:text-[var(--muse-text)]"
-                >
-                  <Share2 size={14} />
-                  <span className="text-xs font-medium">Share</span>
-                </button>
-                <a
-                  href={`/journal/${encodeURIComponent(post.id)}`}
-                  className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-cyan-500/10 px-3 py-2 text-cyan-400 transition-all hover:bg-cyan-500/20"
-                >
-                  <ArrowRight size={14} />
-                  <span className="text-xs font-medium">Read</span>
-                </a>
-              </div>
-            </article>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className={`flex-1 flex items-center justify-center gap-1 rounded-lg px-3 py-2 transition-all ${
+                      post.isFavorited
+                        ? "bg-red-500/20 text-red-400 hover:bg-red-500/30"
+                        : "bg-white/10 text-white/60 hover:bg-white/20"
+                    }`}
+                  >
+                    <Heart size={14} className={post.isFavorited ? "fill-current" : ""} />
+                    <span className="text-xs font-medium">Like</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-white/10 px-3 py-2 text-white/60 transition-all hover:bg-white/20 hover:text-white"
+                  >
+                    <Share2 size={14} />
+                    <span className="text-xs font-medium">Share</span>
+                  </button>
+                  <a
+                    href={`/journal/${encodeURIComponent(post.id)}`}
+                    className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-canvas-primary/20 px-3 py-2 text-canvas-primary transition-all hover:bg-canvas-primary/30"
+                  >
+                    <ArrowRight size={14} />
+                    <span className="text-xs font-medium">Read</span>
+                  </a>
+                </div>
+              </article>
+            </div>
           ))}
         </section>
       ) : (

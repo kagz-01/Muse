@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as Icons from "lucide-react";
 import { readDemoArray } from "../../utils/demo-storage";
+import { fetchWithOfflineQueue } from "../../utils/sync-queue";
 import EmojiInput from "./EmojiInput";
 
 type RoomOption = { id: string; name: string };
@@ -210,12 +211,12 @@ export default function CreateThreadModal({
           JSON.stringify([newThread, ...readThreads()]),
         );
       } else {
-        const response = await fetch("/api/threads", {
+        const response = await fetchWithOfflineQueue("/api/threads", {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
-        });
+        }, "thread");
         if (!response.ok) {
           throw new Error(await response.text() || `Thread creation failed (${response.status}).`);
         }

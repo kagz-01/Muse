@@ -123,8 +123,18 @@ export function toDemoJournalEntry(
   userId: string,
 ): MuseJournalEntry | null {
   if (!isRecord(value)) return null;
-  const rawThought = asString(value.rawThought, asString(value.body));
-  if (typeof value.id !== "string" || !rawThought) return null;
+  const rawThought = typeof value.rawThought === "string"
+    ? value.rawThought
+    : typeof value.body === "string"
+    ? value.body
+    : null;
+  if (typeof value.id !== "string" || rawThought === null) return null;
+  const synthesizedContext = value.synthesizedContext ?? value.synthesis ?? null;
+  const contextType = isRecord(synthesizedContext) &&
+      (synthesizedContext.type === "reflection" ||
+        synthesizedContext.type === "synthesis")
+    ? synthesizedContext.type
+    : undefined;
   const attachments: JournalAttachment[] = Array.isArray(value.attachments)
     ? value.attachments.flatMap((item) => {
       if (
@@ -176,12 +186,18 @@ export function toDemoJournalEntry(
     threadId: typeof value.threadId === "string" ? value.threadId : null,
     rawThought,
     mood: asString(value.mood) || null,
+    customMood: asString(value.customMood) || undefined,
     tags: asStringArray(value.tags),
+    linkedItemIds: asStringArray(value.linkedItemIds),
+    type: value.type === "reflection" || value.type === "synthesis"
+      ? value.type
+      : contextType ??
+        (isRecord(value.synthesis) ? "synthesis" : undefined),
     isFavorited: value.isFavorited === true,
     isPinned: value.isPinned === true,
     isArchived: value.isArchived === true,
     isPublic: value.isPublic === true,
-    synthesizedContext: value.synthesizedContext ?? value.synthesis ?? null,
+    synthesizedContext,
     attachments,
     linkedArtifacts,
     createdAt: asDate(value.createdAt),

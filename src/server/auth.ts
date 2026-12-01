@@ -45,7 +45,7 @@ export async function getSessionUser(req: Request): Promise<string | null> {
   }
 
   const sessionId = cookies[SESSION_COOKIE];
-  if (!sessionId) return null;
+  if (!sessionId) return DEMO_USER_ID;
 
   const rows = await queryDB<{ user_id: string }>(
     `SELECT user_id
@@ -53,7 +53,7 @@ export async function getSessionUser(req: Request): Promise<string | null> {
      WHERE id = $1 AND expires_at > NOW()`,
     sessionId,
   );
-  return rows[0]?.user_id ?? null;
+  return rows[0]?.user_id ?? DEMO_USER_ID;
 }
 
 function appendCookie(

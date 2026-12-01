@@ -22,7 +22,10 @@ export interface MuseJournalEntry {
   threadId: string | null;
   rawThought: string;
   mood: string | null;
+  customMood?: string;
   tags: string[];
+  linkedItemIds: string[];
+  type?: "reflection" | "synthesis";
   isFavorited: boolean;
   isPinned: boolean;
   isArchived: boolean;
@@ -98,13 +101,31 @@ export function parseLinkedJournalArtifacts(
 
 export function mapJournalRow(row: Record<string, unknown>): MuseJournalEntry {
   const context = isRecord(row.synthesized_context) ? row.synthesized_context : {};
+  const hasSynthesisContext = [
+    "keyInsights",
+    "patterns",
+    "nextActions",
+    "synthesizedAt",
+  ].some((key) => key in context);
+  const entryType = context.type === "reflection" || context.type === "synthesis"
+    ? context.type
+    : hasSynthesisContext
+    ? "synthesis"
+    : undefined;
   return {
     id: String(row.id),
     userId: String(row.user_id),
     threadId: row.thread_id == null ? null : String(row.thread_id),
     rawThought: String(row.raw_thought ?? ""),
     mood: typeof row.mood === "string" ? row.mood : null,
+    customMood: typeof context.customMood === "string"
+      ? context.customMood
+      : undefined,
     tags: Array.isArray(row.tags) ? row.tags.filter((tag): tag is string => typeof tag === "string") : [],
+    linkedItemIds: Array.isArray(row.linked_item_ids)
+      ? row.linked_item_ids.filter((id): id is string => typeof id === "string")
+      : [],
+    type: entryType,
     isFavorited: row.is_favorited === true,
     isPinned: row.is_pinned === true,
     isArchived: row.is_archived === true,

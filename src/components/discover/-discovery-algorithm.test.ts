@@ -81,4 +81,27 @@ describe("discovery algorithm", () => {
     expect(getRecommendations(posts, deriveInterests([]), "tags", null, "growth", new Set(), NOW)
       .map((entry) => entry.id)).toEqual(["high", "low"]);
   });
+
+  it("excludes archived and vaulted entries from every discovery tab", () => {
+    const posts = [
+      post({ id: "archived", isArchived: true, tags: ["growth"] }),
+      post({ id: "vaulted", isVaulted: true, tags: ["growth"] }),
+      post({ id: "public", tags: ["growth"] }),
+    ];
+    const interests = deriveInterests([]);
+
+    expect(
+      (["for-you", "trending", "moods", "tags"] as const).map((tab) =>
+        getRecommendations(
+          posts,
+          interests,
+          tab,
+          tab === "moods" ? "reflective" : null,
+          tab === "tags" ? "growth" : null,
+          new Set(),
+          NOW,
+        ).map((entry) => entry.id)
+      ),
+    ).toEqual([["public"], ["public"], ["public"], ["public"]]);
+  });
 });

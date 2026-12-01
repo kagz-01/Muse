@@ -10,6 +10,7 @@ import {
   toDemoJournalEntry,
   toDemoThread,
 } from "../../utils/demo-storage";
+import { fetchWithOfflineQueue } from "../../utils/sync-queue";
 
 interface DashboardUser {
   id: string;
@@ -124,8 +125,11 @@ function toMillis(timestamp: string | Date | null): number {
 }
 
 function journalTitle(entry: MuseJournalEntry): string {
-  const title = entry.rawThought.trim().split(/\r?\n/, 1)[0] ?? "";
-  return title.length > 60 ? `${title.slice(0, 57)}…` : title || "Untitled Entry";
+  const firstLine = entry.rawThought.split(/\r?\n/, 1)[0].trim();
+  if (entry.rawThought.startsWith("#")) {
+    return firstLine.replace("#", "").trim();
+  }
+  return firstLine.length > 40 ? `${firstLine.slice(0, 40)}...` : firstLine;
 }
 
 function readDemoJournalEntries(): MuseJournalEntry[] {
@@ -384,9 +388,7 @@ export default function PulseHome() {
     const cutoff = Date.now() - ONE_WEEK_MS;
     return data?.items.filter((item) => toMillis(item.createdAt) >= cutoff) ?? [];
   }, [data?.items]);
-  const weekItemCount = data?.isDemo && data.items.length === 0
-    ? 4
-    : weekItems.length;
+  const weekItemCount = weekItems.length;
   const latestEntry = data?.journalEntries[0];
   const latestThread = data?.threads[0];
   const latestRoom = data?.rooms[0];
@@ -410,7 +412,7 @@ export default function PulseHome() {
     try {
       if (data?.isDemo) {
         const now = Date.now();
-        const rawThought = quickCaptureText.trim();
+        const rawThought = quickCaptureText;
         const entryId = typeof globalThis.crypto?.randomUUID === "function"
           ? globalThis.crypto.randomUUID()
           : `${now.toString(36)}${Math.random().toString(36).slice(2, 10)}`;
@@ -421,6 +423,9 @@ export default function PulseHome() {
           rawThought,
           mood: "reflective",
           tags: [],
+          linkedItemIds: [],
+          attachments: [],
+          linkedArtifacts: [],
           isFavorited: false,
           isPinned: false,
           isArchived: false,
@@ -448,8 +453,13 @@ export default function PulseHome() {
             id: saved.id,
             body: saved.rawThought,
             mood: saved.mood ?? "reflective",
+            customMood: saved.customMood,
             tags: saved.tags,
-            linkedItemIds: [],
+            linkedItemIds: saved.linkedItemIds,
+            attachments: saved.attachments,
+            linkedArtifacts: saved.linkedArtifacts,
+            synthesizedContext: saved.synthesizedContext,
+            type: saved.type,
             isFavorited: saved.isFavorited,
             isPinned: saved.isPinned,
             isArchived: saved.isArchived,
@@ -470,12 +480,12 @@ export default function PulseHome() {
         return;
       }
 
-      const response = await fetch("/api/journal", {
+      const response = await fetchWithOfflineQueue("/api/journal", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ rawThought: quickCaptureText, isPublic: false }),
-      });
+      }, "journal");
       if (!response.ok) {
         throw new Error(
           await response.text() || `Capture failed (${response.status}).`,

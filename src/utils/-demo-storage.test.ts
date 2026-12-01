@@ -78,6 +78,24 @@ describe("readDemoArray", () => {
     });
   });
 
+  it("preserves empty drafts and custom journal metadata", () => {
+    expect(toDemoJournalEntry({
+      id: "draft-1",
+      body: "",
+      mood: "custom",
+      customMood: "hopeful",
+      linkedItemIds: ["item-1"],
+      type: "reflection",
+    }, "__demo__")).toMatchObject({
+      id: "draft-1",
+      rawThought: "",
+      mood: "custom",
+      customMood: "hopeful",
+      linkedItemIds: ["item-1"],
+      type: "reflection",
+    });
+  });
+
   it("restores room-item annotations from demo storage", () => {
     const item = toDemoItem({
       id: "demo-item-annotation",

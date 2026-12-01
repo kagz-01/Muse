@@ -5,7 +5,7 @@ import {
   getSessionUser,
   hashPassword,
 } from "../../../server/auth";
-import { executeDB, queryDB } from "../../../server/db";
+import { executeDB, queryDB, withTransaction } from "../../../server/db";
 import { changePasswordResponse } from "./change-password";
 import { deleteAccountResponse } from "./delete";
 
@@ -18,6 +18,7 @@ vi.mock("../../../server/auth", () => ({
 vi.mock("../../../server/db", () => ({
   executeDB: vi.fn(),
   queryDB: vi.fn(),
+  withTransaction: vi.fn(),
 }));
 
 describe("account action APIs", () => {
@@ -28,6 +29,7 @@ describe("account action APIs", () => {
     vi.mocked(hashPassword).mockReset();
     vi.mocked(executeDB).mockReset();
     vi.mocked(queryDB).mockReset();
+    vi.mocked(withTransaction).mockReset();
   });
 
   it("requires authentication before account deletion", async () => {
@@ -39,6 +41,7 @@ describe("account action APIs", () => {
 
     expect(response.status).toBe(401);
     expect(executeDB).not.toHaveBeenCalled();
+    expect(withTransaction).not.toHaveBeenCalled();
   });
 
   it("blocks demo-account deletion without database writes", async () => {
@@ -50,6 +53,7 @@ describe("account action APIs", () => {
 
     expect(response.status).toBe(403);
     expect(executeDB).not.toHaveBeenCalled();
+    expect(withTransaction).not.toHaveBeenCalled();
   });
 
   it("requires authentication before changing a password", async () => {
@@ -134,6 +138,10 @@ describe("account action APIs", () => {
 
   it("deletes a registered account and clears its session cookie", async () => {
     vi.mocked(getSessionUser).mockResolvedValue("registered-user");
+    const transactionQuery = vi.fn().mockResolvedValue({ rowCount: 1 });
+    vi.mocked(withTransaction).mockImplementation(async (operation) => {
+      await operation({ query: transactionQuery } as never);
+    });
 
     const response = await deleteAccountResponse(
       new Request("https://muse.test/api/user/delete", { method: "DELETE" }),
@@ -143,16 +151,40 @@ describe("account action APIs", () => {
     await expect(response.text()).resolves.toBe(
       "Account deleted successfully.",
     );
-    expect(executeDB).toHaveBeenNthCalledWith(
+    expect(transactionQuery).toHaveBeenNthCalledWith(
       1,
       "DELETE FROM circle_members WHERE user_id = $1",
-      "registered-user",
+      ["registered-user"],
     );
-    expect(executeDB).toHaveBeenNthCalledWith(
+    expect(transactionQuery).toHaveBeenNthCalledWith(
+      2,
+      "DELETE FROM journal_entries WHERE user_id = $1",
+      ["registered-user"],
+    );
+    expect(transactionQuery).toHaveBeenNthCalledWith(
+      3,
+      "DELETE FROM rooms WHERE user_id = $1",
+      ["registered-user"],
+    );
+    expect(transactionQuery).toHaveBeenNthCalledWith(
       4,
       "DELETE FROM users WHERE id = $1",
-      "registered-user",
+      ["registered-user"],
     );
+    expect(withTransaction).toHaveBeenCalledOnce();
+    expect(executeDB).not.toHaveBeenCalled();
     expect(clearSessionCookie).toHaveBeenCalled();
+  });
+
+  it("does not clear the session when account deletion fails", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue("registered-user");
+    vi.mocked(withTransaction).mockRejectedValue(new Error("Database unavailable"));
+
+    const response = await deleteAccountResponse(
+      new Request("https://muse.test/api/user/delete", { method: "DELETE" }),
+    );
+
+    expect(response.status).toBe(500);
+    expect(clearSessionCookie).not.toHaveBeenCalled();
   });
 });

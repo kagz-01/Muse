@@ -18,6 +18,7 @@ export default function NeuralLinkModal({ collaborator, onClose }: Props) {
   const [citation, setCitation] = useState("");
   const [isLinking, setIsLinking] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [error, setError] = useState("");
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
@@ -29,16 +30,47 @@ export default function NeuralLinkModal({ collaborator, onClose }: Props) {
     onClose();
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!citation.trim()) return;
 
     setIsLinking(true);
-    timeoutRef.current = setTimeout(() => {
-      setIsLinking(false);
+    setError("");
+    try {
+      const response = await fetch("/api/user/social", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send_request",
+          addresseeId: collaborator.id,
+          message: citation.trim(),
+        }),
+      });
+      if (response.status === 401) {
+        globalThis.location.replace("/auth?mode=login");
+        return;
+      }
+      if (!response.ok) {
+        const result: unknown = await response.json().catch(() => null);
+        throw new Error(
+          typeof result === "object" && result !== null &&
+              "error" in result && typeof result.error === "string"
+            ? result.error
+            : "Unable to send the connection request.",
+        );
+      }
       setIsSuccess(true);
       timeoutRef.current = setTimeout(onClose, 2000);
-    }, 1500);
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Unable to send the connection request.",
+      );
+    } finally {
+      setIsLinking(false);
+    }
   }
 
   return (
@@ -125,6 +157,7 @@ export default function NeuralLinkModal({ collaborator, onClose }: Props) {
                       placeholder={`e.g., "I resonated deeply with your synthesis on ${
                         collaborator.sharedThemes[0] ?? "a shared theme"
                       }..."`}
+                      maxLength={2000}
                       className="min-h-[100px] w-full rounded-2xl border border-white/10 bg-black/50 p-5 font-serif text-sm italic text-white transition-colors focus:border-canvas-primary/50 focus:outline-none"
                       disabled={isLinking}
                       required
@@ -132,6 +165,11 @@ export default function NeuralLinkModal({ collaborator, onClose }: Props) {
                   </div>
                 </div>
 
+                {error && (
+                  <p role="alert" className="mb-5 text-sm text-red-300">
+                    {error}
+                  </p>
+                )}
                 <div className="flex justify-end">
                   <button
                     type="submit"
@@ -148,13 +186,13 @@ export default function NeuralLinkModal({ collaborator, onClose }: Props) {
                       ? (
                         <>
                           <RefreshCcw size={14} className="animate-spin" />
-                          Encrypting Link...
+                          Sending Request...
                         </>
                       )
                       : (
                         <>
                           <Cpu size={14} />
-                          Transmit Link Request
+                          Send Connection Request
                         </>
                       )}
                   </button>
@@ -173,11 +211,11 @@ export default function NeuralLinkModal({ collaborator, onClose }: Props) {
                   <Check size={40} />
                 </div>
                 <h3 className="mb-2 text-2xl font-bold text-white">
-                  Neural Link Established
+                  Request Sent
                 </h3>
                 <p className="font-serif italic text-gray-500">
-                  Your citation has been encrypted and transmitted to{" "}
-                  {collaborator.name}.
+                  Your note has been sent to {collaborator.name}. They must
+                  accept before your streak partnership is active.
                 </p>
               </div>
             )}

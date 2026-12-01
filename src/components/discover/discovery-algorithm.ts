@@ -5,6 +5,8 @@ export type DiscoveryPost = {
   timestamp: string;
   viewCount: number;
   isFavorited: boolean;
+  isArchived?: boolean;
+  isVaulted?: boolean;
 };
 
 export type DiscoveryInterests = {
@@ -104,8 +106,12 @@ export function getRecommendations<T extends DiscoveryPost>(
   userEntryIds: ReadonlySet<string>,
   now = Date.now(),
 ): RecommendedPost<T>[] {
+  const publicPosts = posts.filter((post) =>
+    !post.isArchived && !post.isVaulted
+  );
+
   if (tab === "for-you") {
-    return posts
+    return publicPosts
       .filter((post) => !userEntryIds.has(post.id))
       .map((post) => ({
         ...post,
@@ -117,7 +123,7 @@ export function getRecommendations<T extends DiscoveryPost>(
 
   if (tab === "trending") {
     const cutoff = now - 7 * DAY_MS;
-    return posts
+    return publicPosts
       .filter((post) => timestamp(post) > cutoff)
       .sort((a, b) =>
         (b.viewCount * 2 + (b.isFavorited ? 50 : 0)) -
@@ -135,7 +141,7 @@ export function getRecommendations<T extends DiscoveryPost>(
     const groups = selectedMood ? [selectedMood] : DEFAULT_MOOD_GROUPS;
     return groups
       .flatMap((mood) =>
-        popularityOrder(posts.filter((post) => post.mood === mood))
+        popularityOrder(publicPosts.filter((post) => post.mood === mood))
           .slice(0, selectedMood ? 20 : 3)
           .map((post) => ({ ...post, reason: `Popular in ${mood} mood` }))
       )
@@ -145,7 +151,7 @@ export function getRecommendations<T extends DiscoveryPost>(
   const groups = selectedTag ? [selectedTag] : DEFAULT_TAG_GROUPS;
   return groups
     .flatMap((tag) =>
-      popularityOrder(posts.filter((post) => post.tags.includes(tag)))
+      popularityOrder(publicPosts.filter((post) => post.tags.includes(tag)))
         .slice(0, selectedTag ? 20 : 3)
         .map((post) => ({ ...post, reason: `Active in #${tag}` }))
     )

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { clearSessionCookie, getSessionUser } from "../../../server/auth";
-import { executeDB } from "../../../server/db";
+import { withTransaction } from "../../../server/db";
 
 export async function deleteAccountResponse(
   request: Request,
@@ -13,10 +13,16 @@ export async function deleteAccountResponse(
       return new Response("Demo account cannot be deleted.", { status: 403 });
     }
 
-    await executeDB("DELETE FROM circle_members WHERE user_id = $1", userId);
-    await executeDB("DELETE FROM journal_entries WHERE user_id = $1", userId);
-    await executeDB("DELETE FROM rooms WHERE user_id = $1", userId);
-    await executeDB("DELETE FROM users WHERE id = $1", userId);
+    await withTransaction(async (client) => {
+      await client.query("DELETE FROM circle_members WHERE user_id = $1", [
+        userId,
+      ]);
+      await client.query("DELETE FROM journal_entries WHERE user_id = $1", [
+        userId,
+      ]);
+      await client.query("DELETE FROM rooms WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM users WHERE id = $1", [userId]);
+    });
 
     const headers = new Headers();
     clearSessionCookie(headers);

@@ -21,6 +21,7 @@ import type { MuseItem } from "../server/items";
 import type { MuseRoom } from "../server/rooms";
 import type { MuseThread } from "../server/threads";
 import { readDemoArray, toDemoItem, toDemoThread } from "../utils/demo-storage";
+import { fetchWithOfflineQueue } from "../utils/sync-queue";
 
 export const Route = createFileRoute("/threads/$id")({ component: ThreadDetail });
 
@@ -157,9 +158,13 @@ function ThreadDetail() {
             .map(toDemoThread)
             .find((record) => record?.id === id) ?? null;
         } else {
-          const response = await fetch(`/api/threads/${encodeURIComponent(id)}`, {
+          const response = await fetchWithOfflineQueue(
+            `/api/threads/${encodeURIComponent(id)}`,
+            {
             credentials: "same-origin",
-          });
+            },
+            "thread",
+          );
           if (response.status === 401) {
             globalThis.location.replace("/");
             return;
@@ -205,12 +210,16 @@ function ThreadDetail() {
         if (!found) throw new Error("Thread no longer exists.");
         globalThis.localStorage.setItem("muse_threads_v2", JSON.stringify(updated));
       } else {
-        const response = await fetch(`/api/threads/${encodeURIComponent(id)}`, {
-          method: "PUT",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(updates),
-        });
+        const response = await fetchWithOfflineQueue(
+          `/api/threads/${encodeURIComponent(id)}`,
+          {
+            method: "PUT",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(updates),
+          },
+          "thread",
+        );
         if (!response.ok) {
           throw new Error(await response.text() || "Unable to update thread.");
         }

@@ -10,11 +10,14 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const { mode } = Route.useSearch();
+  const initialMode: "signup" | "login" = mode === "signup"
+    ? "signup"
+    : "login";
 
   return (
     <div className="min-h-screen bg-[#07070a] text-white">
       <AuthModal
-        initialMode={mode}
+        initialMode={initialMode}
         onClose={() => {
           globalThis.location.href = "/";
         }}

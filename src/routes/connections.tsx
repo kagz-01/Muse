@@ -19,6 +19,7 @@ import CommunityRoomCard, {
 import type { CommunityCollaborator } from "../components/connections/types";
 import { useSoloMode } from "../components/layout/solo-mode-context";
 import WisdomMap from "../components/connections/WisdomMap";
+import { publishAppNotification } from "../utils/app-notifications";
 
 type CommunityTab = "Discover" | "Network" | "Collab";
 
@@ -345,11 +346,17 @@ function ConnectionsPage() {
         throw new Error("The membership response is invalid.");
       }
       const memberCount = result.memberCount;
+      const circleName = circles.find((circle) => circle.id === circleId)?.name ??
+        "this circle";
       setCircles((current) => current.map((circle) =>
         circle.id === circleId
           ? { ...circle, isJoined: true, memberCount }
           : circle
       ));
+      publishAppNotification({
+        title: "Circle Joined",
+        message: `You are now part of "${circleName}".`,
+      });
     } catch (joinError) {
       setError(joinError instanceof Error ? joinError.message : String(joinError));
     }

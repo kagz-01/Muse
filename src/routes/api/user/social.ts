@@ -63,7 +63,7 @@ export async function getSocialResponse(request: Request): Promise<Response> {
     if (action === "requests") {
       const requests = await queryDB(
         `SELECT e.id, e.requester_id, u.name, u.username, u.avatar_url,
-                e.created_at
+                e.request_message, e.created_at
          FROM entanglements e
          JOIN users u ON u.id = e.requester_id
          WHERE e.addressee_id = $1 AND e.status = 'pending'
@@ -151,13 +151,25 @@ export async function postSocialResponse(request: Request): Promise<Response> {
         : "";
       if (!targetId) return jsonError("addresseeId required", 400);
       if (targetId === userId) return jsonError("Cannot request yourself", 400);
+      const requestMessage = typeof body.message === "string"
+        ? body.message.trim()
+        : null;
+      if (
+        (body.message !== undefined &&
+          (typeof body.message !== "string" || !requestMessage)) ||
+        (requestMessage !== null && requestMessage.length > 2_000)
+      ) {
+        return jsonError("A request message must be between 1 and 2,000 characters", 400);
+      }
 
       await executeDB(
-        `INSERT INTO entanglements (requester_id, addressee_id, status)
-         VALUES ($1, $2, 'pending')
+        `INSERT INTO entanglements
+           (requester_id, addressee_id, status, request_message)
+         VALUES ($1, $2, 'pending', $3)
          ON CONFLICT (requester_id, addressee_id) DO NOTHING`,
         userId,
         targetId,
+        requestMessage,
       );
       return Response.json({ success: true });
     }

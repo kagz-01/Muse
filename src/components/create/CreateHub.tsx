@@ -4,6 +4,7 @@ import CreateRoomModal from "./CreateRoomModal";
 import CreateThreadModal from "./CreateThreadModal";
 import { readDemoArray } from "../../utils/demo-storage";
 import { getDemoArraySeed } from "../../utils/demo-seeds";
+import { fetchWithOfflineQueue } from "../../utils/sync-queue";
 
 interface RoomSummary {
   id: string;
@@ -196,7 +197,7 @@ export default function CreateHub() {
         );
         setDemoItemsRevision((revision) => revision + 1);
       } else {
-        const response = await fetch("/api/items", {
+        const response = await fetchWithOfflineQueue("/api/items", {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
@@ -207,7 +208,7 @@ export default function CreateHub() {
             note: "Quickly seeded from the Create Hub.",
             isPublic: seedIsPublic,
           }),
-        });
+        }, "item");
         if (!response.ok) {
           throw new Error(await response.text() || `Seed failed (${response.status}).`);
         }
@@ -259,7 +260,7 @@ export default function CreateHub() {
           JSON.stringify([entry, ...readStoredArray("muse_journal_v2")]),
         );
       } else {
-        const response = await fetch("/api/journal", {
+        const response = await fetchWithOfflineQueue("/api/journal", {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
@@ -268,7 +269,7 @@ export default function CreateHub() {
             mood: "reflective",
             isPublic,
           }),
-        });
+        }, "journal");
         if (!response.ok) {
           throw new Error(await response.text() || `Journal creation failed (${response.status}).`);
         }

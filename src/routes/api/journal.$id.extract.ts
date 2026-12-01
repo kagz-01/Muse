@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getSessionUser } from "../../server/auth";
+import { getSessionUser, isDemoUser } from "../../server/auth";
 import { queryDB } from "../../server/db";
 import { extractPublicSpark } from "../../server/groq";
 
@@ -10,6 +10,9 @@ export async function extractJournalSparkResponse(
   try {
     const userId = await getSessionUser(request);
     if (!userId) return new Response("Unauthorized", { status: 401 });
+    if (isDemoUser(userId)) {
+      return new Response("Demo users cannot extract sparks", { status: 403 });
+    }
 
     const journalRows = await queryDB(
       "SELECT id, raw_thought FROM journal_entries WHERE id = $1 AND user_id = $2",

@@ -47,7 +47,7 @@ Muse centers on an integrated flow across Rooms, Threads, Journal, Streaks, Mirr
 - Root-level TanStack routes, Node server handlers, authentication, sessions, and PostgreSQL helpers
 - Muse landing experience and theme preferences ported to React
 - Initial authenticated dashboard and PostgreSQL-backed room list/create/detail/update/delete APIs
-- Fresh behavior has been ported into TanStack; preserve `fresh/` until live database, service, and browser parity sign-off is complete
+- Fresh behavior has been ported into TanStack; preserve `fresh/` until the remaining browser, deployment, and parity sign-off is complete
 
 ## Architecture overview
 
@@ -57,7 +57,7 @@ The application entry point is the root-level TanStack Start project and runs on
 
 - `src/routes/`, `src/server/`, and `src/components/` contain the root TanStack application
 - `fresh/` contains the original Fresh pages, API handlers, islands, signals, and Deno configuration; it is a migration reference, not the active application runtime
-- The TanStack implementation is the active runtime; verify database and service wiring before removing the Fresh reference
+- The TanStack implementation is the active runtime; retain the Fresh reference until the migration checklist is signed off
 - `ai-engine/`, `database/`, and `blockchain-security/` remain service/data boundaries; the TanStack application must be wired to them and preserve their existing behavior
 
 ### AI engine
@@ -78,7 +78,8 @@ The `blockchain-security/` workspace contains Rust tooling and contract projects
 
 - TanStack is the active application runtime; migration is in progress
 - Landing, authentication, dashboard, creation, rooms, journal, threads, community, account, and insights flows are present in TanStack
-- Live PostgreSQL, browser, and service-integrated verification is still outstanding before the Fresh reference is removed
+- API groups have passed registered-account checks against an isolated PostgreSQL database using synthetic data; external AI and health providers were not contacted
+- Full browser/regression and deployment-configuration sign-off remain open before the Fresh reference is removed
 
 ## Tech stack
 
@@ -98,6 +99,7 @@ npm run dev
 ```
 
 Copy `.env.example` to `.env` and set `DATABASE_URL` before using database-backed features. Room synthesis also requires `DATABASE_URL` and `OPENAI_API_KEY` on the AI Engine service.
+Server-side AI, password-reset email, and 2FA require `GROQ_API_KEY`, `RESEND_API_KEY`, and `MUSE_TOTP_ENCRYPTION_KEY` respectively when those features are enabled. Keep these values in server/container environment configuration, not client code.
 
 Open `http://localhost:3000`.
 
@@ -119,7 +121,7 @@ npm install
 npm run dev
 ```
 
-The TanStack app is the active runtime. Product pages and API handlers are migrated; live database, browser, and service verification remains before the original `fresh/` implementation is removed.
+The TanStack app is the active runtime. Product routes and API groups are migrated and their registered-account database flows have been checked with synthetic data. Keep the original `fresh/` implementation until the remaining browser, deployment, and overall parity checks are complete.
 
 ### AI engine quickstart
 

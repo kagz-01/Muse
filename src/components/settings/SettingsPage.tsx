@@ -7,6 +7,10 @@ import {
 } from "react";
 import * as Icons from "lucide-react";
 import TwoFactorModal from "./TwoFactorModal";
+import {
+  fetchWithOfflineQueue,
+  OfflineWriteQueuedError,
+} from "../../utils/sync-queue";
 
 type Theme = "dark" | "dim" | "tint" | "light";
 type Accent =
@@ -506,7 +510,7 @@ export default function SettingsPage() {
           storageWarning = "Settings were sent to your account, but could not be cached in this browser.";
         }
         try {
-          const response = await fetch("/api/user/settings", {
+          const response = await fetchWithOfflineQueue("/api/user/settings", {
             method: "PUT",
             credentials: "same-origin",
             headers: { "Content-Type": "application/json" },
@@ -534,7 +538,7 @@ export default function SettingsPage() {
                 privacySecurity: privacy,
               },
             }),
-          });
+          }, "settings");
           if (response.status === 401) {
             globalThis.location.replace("/auth?mode=login");
             return;
@@ -545,9 +549,13 @@ export default function SettingsPage() {
           setError(storageWarning);
           setSaveState("saved");
         } catch (saveError) {
-          console.error("Unable to save settings.", saveError);
+          if (!(saveError instanceof OfflineWriteQueuedError)) {
+            console.error("Unable to save settings.", saveError);
+          }
           setError(saveError instanceof Error ? saveError.message : "Unable to save settings.");
-          setSaveState("error");
+          setSaveState(
+            saveError instanceof OfflineWriteQueuedError ? "saved" : "error",
+          );
         }
       })();
     }, 450);
@@ -695,6 +703,7 @@ export default function SettingsPage() {
         "muse_rooms_gallery_initialized_v1",
         "muse_room_draft",
         "muse_thread_draft",
+        "muse_sync_active_user",
         "muse_sync_queue",
       ]) globalThis.localStorage.removeItem(key);
       globalThis.location.assign("/auth?mode=login");

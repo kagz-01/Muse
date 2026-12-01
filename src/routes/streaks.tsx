@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Camera, Mic, Plus, Video } from "lucide-react";
+import { fetchWithOfflineQueue } from "../utils/sync-queue";
 
 interface StreakSnapshot {
   streak: {
@@ -29,6 +30,7 @@ interface StreakRequest {
   requester_id: string;
   name: string;
   username: string;
+  request_message: string | null;
 }
 
 interface CaptureRoom {
@@ -386,7 +388,7 @@ function StreaksPage() {
           attachmentCount === 1 ? "" : "s"
         }`
         : captureContent;
-      const response = await fetch("/api/user/streaks", {
+      const response = await fetchWithOfflineQueue("/api/user/streaks", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
@@ -401,7 +403,7 @@ function StreaksPage() {
           enabledStreakTypes: snapshot.streak_preferences,
           skipAI: true,
         }),
-      });
+      }, "streak");
       if (!response.ok) {
         throw new Error(await response.text() || "Unable to capture momentum.");
       }
@@ -470,12 +472,12 @@ function StreaksPage() {
     setError("");
     setNotice("");
     try {
-      const response = await fetch("/api/user/streaks", {
+      const response = await fetchWithOfflineQueue("/api/user/streaks", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "set_permissions", permissions }),
-      });
+      }, "streak");
       if (!response.ok) {
         throw new Error(await response.text() || "Unable to update permissions.");
       }
@@ -507,7 +509,7 @@ function StreaksPage() {
     setError("");
     setNotice("");
     try {
-      const response = await fetch("/api/user/streaks", {
+      const response = await fetchWithOfflineQueue("/api/user/streaks", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
@@ -515,7 +517,7 @@ function StreaksPage() {
           action: "set_streak_preferences",
           enabledStreakTypes,
         }),
-      });
+      }, "streak");
       if (!response.ok) {
         throw new Error(await response.text() || "Unable to save streak actions.");
       }
@@ -548,12 +550,12 @@ function StreaksPage() {
     setError("");
     setNotice("");
     try {
-      const response = await fetch("/api/user/streaks", {
+      const response = await fetchWithOfflineQueue("/api/user/streaks", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "use_freeze" }),
-      });
+      }, "streak");
       if (!response.ok) {
         throw new Error(await response.text() || "Unable to use a streak freeze.");
       }
@@ -1386,6 +1388,11 @@ function StreaksPage() {
                           <p className="text-xs text-[var(--muse-muted)]">
                             @{request.username}
                           </p>
+                          {request.request_message && (
+                            <p className="mt-2 max-w-xl text-sm text-[var(--muse-muted)]">
+                              {request.request_message}
+                            </p>
+                          )}
                         </div>
                         <div className="flex gap-2">
                           <button

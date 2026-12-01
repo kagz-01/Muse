@@ -4,6 +4,7 @@ import CreateRoomModal from "../create/CreateRoomModal";
 import RoomBreakdownChart from "./RoomBreakdownChart";
 import VaultGateModal from "./VaultGateModal";
 import type { MuseRoom } from "../../server/rooms";
+import { fetchWithOfflineQueue } from "../../utils/sync-queue";
 
 type RoomTab = "all" | "pinned" | "vault" | "archived" | "starred" | "collab";
 type RoomSort = "latest" | "alphabetical";
@@ -501,10 +502,14 @@ export default function RoomsGallery() {
         storeDemoRooms(nextRooms);
         setRooms(nextRooms);
       } else {
-        const response = await fetch(`/api/rooms/${encodeURIComponent(pendingDelete.id)}`, {
-          method: "DELETE",
-          credentials: "same-origin",
-        });
+        const response = await fetchWithOfflineQueue(
+          `/api/rooms/${encodeURIComponent(pendingDelete.id)}`,
+          {
+            method: "DELETE",
+            credentials: "same-origin",
+          },
+          "room",
+        );
         if (!response.ok) {
           throw new Error(await response.text() || "Unable to delete room.");
         }

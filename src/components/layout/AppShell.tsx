@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { useRouter } from "@tanstack/react-router";
 import * as Icons from "lucide-react";
 import MuseLogoAnimation from "../ui/MuseLogoAnimation";
 import SetupBanner from "./SetupBanner";
@@ -8,6 +15,17 @@ import ProfileOverlay from "./ProfileOverlay";
 import NotificationsPanel, { type AppNotification } from "./NotificationsPanel";
 import SyncStatusBadge from "./SyncStatusBadge";
 import { SoloModeContext } from "./solo-mode-context";
+import {
+  APP_NOTIFICATION_EVENT,
+  isAppNotificationEvent,
+} from "../../utils/app-notifications";
+import {
+  OfflineWriteQueuedError,
+  fetchWithOfflineQueue,
+  flushSyncQueue,
+  setActiveSyncUser,
+  startSyncListener,
+} from "../../utils/sync-queue";
 
 type Theme = "dark" | "dim" | "tint" | "light";
 type Accent =
@@ -218,6 +236,7 @@ export default function AppShell({
   pathname: string;
   children: ReactNode;
 }) {
+  const router = useRouter();
   const [user, setUser] = useState<AppUser | null>(null);
   const [isDemo, setIsDemo] = useState(false);
   const [soloMode, setSoloMode] = useState(false);
@@ -313,6 +332,11 @@ export default function AppShell({
             fetch("/api/user/settings", { signal: controller.signal }),
           ]);
         if (sessionResponse.status === 401) {
+            try {
+              setActiveSyncUser(null);
+            } catch (storageError) {
+              console.error("Unable to clear the offline sync account.", storageError);
+            }
           setUser({
             id: "guest",
             name: "Guest",
@@ -331,6 +355,23 @@ export default function AppShell({
           throw new Error(`Session request failed (${sessionResponse.status}).`);
         }
         const session = await sessionResponse.json() as SessionResponse;
+        const syncUserId = session.isDemo ? null : session.id ?? null;
+        try {
+          setActiveSyncUser(syncUserId);
+          startSyncListener();
+          if (syncUserId) {
+            void flushSyncQueue().catch((syncError) =>
+              console.error("Unable to replay offline writes.", syncError)
+            );
+          }
+        } catch (syncError) {
+          console.error("Unable to initialize offline sync.", syncError);
+          setErrorMessage(
+            syncError instanceof Error
+              ? syncError.message
+              : "Unable to initialize offline sync.",
+          );
+        }
         const profile = profileResponse.ok
           ? await profileResponse.json() as ProfileResponse
           : {};
@@ -488,7 +529,7 @@ export default function AppShell({
     setSoloMode(next);
     setErrorMessage("");
     try {
-      const response = await fetch("/api/user/settings", {
+      const response = await fetchWithOfflineQueue("/api/user/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -498,11 +539,12 @@ export default function AppShell({
             },
           },
         }),
-      });
+      }, "settings");
       if (!response.ok) {
         throw new Error(`Network mode update failed (${response.status}).`);
       }
     } catch (error) {
+      if (error instanceof OfflineWriteQueuedError) return;
       console.error("Unable to update network mode.", error);
       setSoloMode(previous);
       setErrorMessage(
@@ -523,16 +565,17 @@ export default function AppShell({
     });
     setProfileError("");
     try {
-      const response = await fetch("/api/user/settings", {
+      const response = await fetchWithOfflineQueue("/api/user/settings", {
         method: "PUT",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ preferences: { publicSettings: { [key]: enabled } } }),
-      });
+      }, "settings");
       if (!response.ok) {
         throw new Error(await response.text() || "Unable to update community permissions.");
       }
     } catch (error) {
+      if (error instanceof OfflineWriteQueuedError) return;
       console.error("Unable to update community permissions.", error);
       setUser((current) => current
         ? {
@@ -546,10 +589,10 @@ export default function AppShell({
     }
   };
 
-  const addNotification = (message: string) => {
+  const addNotification = useCallback((title: string, message: string) => {
     const notification: AppNotification = {
       id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
-      title: "Synthesis Captured",
+      title,
       message,
       timestamp: Date.now(),
       read: false,
@@ -560,7 +603,30 @@ export default function AppShell({
         current.filter((item) => item.id !== notification.id)
       );
     }, 6000);
-  };
+  }, []);
+
+  useEffect(() => {
+    const handleNotification = (event: Event) => {
+      if (
+        !(event instanceof CustomEvent) ||
+        !isAppNotificationEvent(event.detail)
+      ) return;
+      addNotification(event.detail.title, event.detail.message);
+    };
+    const handleSyncComplete = () => {
+      addNotification("Sync Complete", "Your saved changes are now up to date.");
+      void router.invalidate().catch((error) => {
+        console.error("Unable to refresh the page after sync.", error);
+        setErrorMessage("Changes synced, but this view could not refresh.");
+      });
+    };
+    globalThis.addEventListener(APP_NOTIFICATION_EVENT, handleNotification);
+    globalThis.addEventListener("muse:sync-complete", handleSyncComplete);
+    return () => {
+      globalThis.removeEventListener(APP_NOTIFICATION_EVENT, handleNotification);
+      globalThis.removeEventListener("muse:sync-complete", handleSyncComplete);
+    };
+  }, [addNotification, router]);
 
   const markNotificationRead = (id: string) => {
     setNotifications((current) =>
@@ -583,6 +649,11 @@ export default function AppShell({
       if (!response.ok) {
         throw new Error(await response.text() || "Unable to end this session.");
       }
+      try {
+        setActiveSyncUser(null);
+      } catch (syncError) {
+        console.error("Unable to clear the offline sync account.", syncError);
+      }
       globalThis.location.assign("/auth");
     } catch (error) {
       console.error("Unable to log out.", error);
@@ -595,8 +666,8 @@ export default function AppShell({
   };
 
   const isHidden = false;
-  const demo = isDemo || user?.email === "demo@muse.app" ||
-    user?.email === "demo@muse.local";
+  const demo = isDemo || user?.id === "guest" ||
+    user?.email === "demo@muse.app" || user?.email === "demo@muse.local";
   const liveCustomHex = hslToHex(
     customHue,
     customSaturation,
@@ -1040,7 +1111,7 @@ export default function AppShell({
         onClose={() => setCaptureOpen(false)}
         onCaptured={(message) => {
           setCaptureMessage(message);
-          addNotification(message);
+          addNotification("Synthesis Captured", message);
           globalThis.setTimeout(() => setCaptureMessage(""), 4000);
         }}
       />
@@ -1053,7 +1124,7 @@ export default function AppShell({
         </p>
       )}
       <SyncStatusBadge />
-      {profileOpen && (
+      {profileOpen && !demo && (
         <ProfileOverlay
           user={user ?? { name: "Guest", username: "guest" }}
           activeRooms={profileRooms}

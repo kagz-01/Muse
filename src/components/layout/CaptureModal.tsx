@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as Icons from "lucide-react";
 import { readDemoArray } from "../../utils/demo-storage";
+import { fetchWithOfflineQueue } from "../../utils/sync-queue";
 
 type CaptureMode = "url" | "document" | "photo" | "video" | "audio";
 type CaptureStep = "input" | "context" | "contemplation";
@@ -92,9 +93,9 @@ export default function CaptureModal({
     const loadRooms = async () => {
       setFileError("");
       try {
-        const response = await fetch("/api/rooms", {
+        const response = await fetchWithOfflineQueue("/api/rooms", {
           signal: controller.signal,
-        });
+        }, "room");
         if (!response.ok) {
           throw new Error(await response.text() || `Rooms failed (${response.status}).`);
         }
@@ -185,7 +186,7 @@ export default function CaptureModal({
           notificationsEnabled: true,
         });
       } else {
-        const response = await fetch("/api/rooms", {
+        const response = await fetchWithOfflineQueue("/api/rooms", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -195,7 +196,7 @@ export default function CaptureModal({
             tags: [],
             notificationsEnabled: true,
           }),
-        });
+        }, "room");
         if (!response.ok) {
           throw new Error(await response.text() || `Room creation failed (${response.status}).`);
         }
@@ -242,7 +243,7 @@ export default function CaptureModal({
             },
           });
         } else {
-          const response = await fetch("/api/items", {
+          const response = await fetchWithOfflineQueue("/api/items", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -252,7 +253,7 @@ export default function CaptureModal({
               note,
               isPublic: false,
             }),
-          });
+          }, "item");
           if (!response.ok) {
             throw new Error(await response.text() || `Capture failed (${response.status}).`);
           }

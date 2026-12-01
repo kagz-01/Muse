@@ -12,6 +12,7 @@ import {
   Star,
   Zap,
 } from "lucide-react";
+import { ACTIVE_THEMES } from "../connections/active-themes";
 import type { MuseJournalEntry } from "../../server/journal";
 import type { MuseThread } from "../../server/threads";
 import { readDemoArray, toDemoJournalEntry, toDemoThread } from "../../utils/demo-storage";
@@ -309,7 +310,7 @@ export default function MirrorDashboard() {
   const scoreValue = Number(data?.profile.resonance_score ?? data?.profile.resonanceScore ?? 0);
   const resonanceScore = Number.isFinite(scoreValue) ? scoreValue : 0;
   const signalWidth = Math.min(100, Math.max(0, resonanceScore));
-  const activeTheme = topThemes[0] ?? null;
+  const activeTheme = ACTIVE_THEMES[0] ?? null;
   const moodWordCounts = entries.reduce<Record<string, number>>((counts, entry) => {
     const mood = entry.mood?.trim() || "Unspecified";
     counts[mood] = (counts[mood] ?? 0) + getWords(entry.rawThought);

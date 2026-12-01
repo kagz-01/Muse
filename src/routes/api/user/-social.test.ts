@@ -56,6 +56,7 @@ describe("social API", () => {
         requester_id: "user-2",
         name: "Muse",
         username: "muse",
+        request_message: "I resonated with your systems reflection.",
       },
     ]);
 
@@ -70,10 +71,15 @@ describe("social API", () => {
         requester_id: "user-2",
         name: "Muse",
         username: "muse",
+        request_message: "I resonated with your systems reflection.",
       }],
     });
     expect(queryDB).toHaveBeenCalledWith(
       expect.stringContaining("e.addressee_id = $1 AND e.status = 'pending'"),
+      "user-1",
+    );
+    expect(queryDB).toHaveBeenCalledWith(
+      expect.stringContaining("e.request_message"),
       "user-1",
     );
   });
@@ -179,6 +185,58 @@ describe("social API", () => {
       "request-1",
       "user-1",
     );
+  });
+
+  it("sends a connection request with its recipient-visible citation", async () => {
+    const response = await postSocialResponse(
+      new Request("https://muse.test/api/user/social", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send_request",
+          addresseeId: "user-2",
+          message: "I resonated with your systems reflection.",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ success: true });
+    expect(executeDB).toHaveBeenCalledWith(
+      expect.stringContaining("request_message"),
+      "user-1",
+      "user-2",
+      "I resonated with your systems reflection.",
+    );
+  });
+
+  it("rejects blank and oversized connection request citations", async () => {
+    const blank = await postSocialResponse(
+      new Request("https://muse.test/api/user/social", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send_request",
+          addresseeId: "user-2",
+          message: "   ",
+        }),
+      }),
+    );
+    const oversized = await postSocialResponse(
+      new Request("https://muse.test/api/user/social", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send_request",
+          addresseeId: "user-2",
+          message: "x".repeat(2_001),
+        }),
+      }),
+    );
+
+    expect(blank.status).toBe(400);
+    expect(oversized.status).toBe(400);
+    expect(executeDB).not.toHaveBeenCalled();
   });
 
   it("blocks comments on items the user cannot access", async () => {

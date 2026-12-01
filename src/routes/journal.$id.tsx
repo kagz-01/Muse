@@ -13,7 +13,6 @@ import {
   FileText,
   Globe,
   Hash,
-  Heart,
   Lock,
   Paperclip,
   Pin,
@@ -34,6 +33,7 @@ import type {
 } from "../server/journal";
 import type { MuseItem } from "../server/items";
 import { readDemoArray, toDemoItem, toDemoJournalEntry, toDemoThread } from "../utils/demo-storage";
+import { fetchWithOfflineQueue } from "../utils/sync-queue";
 
 export const Route = createFileRoute("/journal/$id")({ component: JournalDetail });
 
@@ -193,6 +193,7 @@ function JournalDetail() {
   const [communityEntry, setCommunityEntry] = useState<CommunityJournalEntry | null>(null);
   const [body, setBody] = useState("");
   const [mood, setMood] = useState("reflective");
+  const [customMood, setCustomMood] = useState("");
   const [tags, setTags] = useState("");
   const [isPublic, setIsPublic] = useState(false);
   const [isFavorited, setIsFavorited] = useState(false);
@@ -249,6 +250,7 @@ function JournalDetail() {
           setEntry(local);
           setBody(local.rawThought);
           setMood(local.mood ?? "reflective");
+          setCustomMood(local.customMood ?? "");
           setTags(local.tags.join(", "));
           setIsPublic(local.isPublic);
           setIsFavorited(local.isFavorited);
@@ -280,6 +282,7 @@ function JournalDetail() {
         setEntry(remote);
         setBody(remote.rawThought);
         setMood(remote.mood ?? "reflective");
+        setCustomMood(remote.customMood ?? "");
         setTags(remote.tags.join(", "));
         setIsPublic(remote.isPublic);
         setIsFavorited(remote.isFavorited);
@@ -308,7 +311,7 @@ function JournalDetail() {
     return () => {
       if (saveTimer.current) globalThis.clearTimeout(saveTimer.current);
     };
-  }, [body, mood, tags, isPublic, isFavorited, isPinned, attachments, linkedArtifacts]);
+  }, [body, mood, customMood, tags, isPublic, isFavorited, isPinned, attachments, linkedArtifacts]);
 
   const save = async (notify = true) => {
     if (!entry) return;
@@ -317,6 +320,7 @@ function JournalDetail() {
       ...entry,
       rawThought: body,
       mood,
+      customMood: mood === "custom" ? customMood : undefined,
       tags: parsedTags,
       isPublic,
       isFavorited,
@@ -337,6 +341,7 @@ function JournalDetail() {
               body,
               rawThought: body,
               mood,
+              customMood: mood === "custom" ? customMood : undefined,
               tags: parsedTags,
               isPublic,
               isFavorited,
@@ -351,13 +356,16 @@ function JournalDetail() {
         );
         globalThis.localStorage.setItem("muse_journal_v2", JSON.stringify(updated));
       } else {
-        const response = await fetch(`/api/journal/${encodeURIComponent(id)}`, {
+        const response = await fetchWithOfflineQueue(
+          `/api/journal/${encodeURIComponent(id)}`,
+          {
           method: "PUT",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             rawThought: body,
             mood,
+            customMood: mood === "custom" ? customMood : undefined,
             tags: parsedTags,
             isPublic,
             isFavorited,
@@ -365,7 +373,9 @@ function JournalDetail() {
             attachments,
             linkedArtifacts,
           }),
-        });
+          },
+          "journal",
+        );
         if (!response.ok) throw new Error(await response.text() || "Unable to save journal entry.");
       }
       setEntry(next);
@@ -379,22 +389,27 @@ function JournalDetail() {
 
   const toggleArchived = async () => {
     if (!entry) return;
+    const isArchived = !entry.isArchived;
     try {
       if (isDemo) {
         const records = readDemoArray("muse_journal_v2").map((record) =>
           typeof record === "object" && record !== null &&
             "id" in record && record.id === id
-            ? { ...record, isArchived: true }
+            ? { ...record, isArchived }
             : record
         );
         globalThis.localStorage.setItem("muse_journal_v2", JSON.stringify(records));
       } else {
-        const response = await fetch(`/api/journal/${encodeURIComponent(id)}`, {
+        const response = await fetchWithOfflineQueue(
+          `/api/journal/${encodeURIComponent(id)}`,
+          {
           method: "PUT",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ isArchived: true }),
-        });
+          body: JSON.stringify({ isArchived }),
+          },
+          "journal",
+        );
         if (!response.ok) throw new Error(await response.text() || "Unable to archive journal entry.");
       }
       globalThis.location.href = "/journal";
@@ -412,10 +427,14 @@ function JournalDetail() {
         );
         globalThis.localStorage.setItem("muse_journal_v2", JSON.stringify(remaining));
       } else {
-        const response = await fetch(`/api/journal/${encodeURIComponent(id)}`, {
-          method: "DELETE",
-          credentials: "same-origin",
-        });
+        const response = await fetchWithOfflineQueue(
+          `/api/journal/${encodeURIComponent(id)}`,
+          {
+            method: "DELETE",
+            credentials: "same-origin",
+          },
+          "journal",
+        );
         if (!response.ok) throw new Error(await response.text() || "Unable to delete journal entry.");
       }
       globalThis.location.href = "/journal";
@@ -861,10 +880,18 @@ function JournalDetail() {
                   <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-4"><p className="mb-1 text-[9px] font-bold uppercase text-gray-500">Blocks</p><p className="font-mono text-xl">{body.split("\n\n").filter((block) => block.trim()).length}</p></div>
                 </div>
               </div>
-              <div className="border-t border-white/5 pt-8">
-                <h3 className="mb-4 text-[10px] font-bold uppercase tracking-[0.3em] text-gray-500">Mood</h3>
-                <select value={mood} onChange={(event) => setMood(event.currentTarget.value)} className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-xs uppercase text-gray-300">{moods.map((option) => <option key={option} value={option} className="bg-[#111]">{option}</option>)}</select>
-              </div>
+                <div className="border-t border-white/5 pt-8">
+                  <h3 className="mb-4 text-[10px] font-bold uppercase tracking-[0.3em] text-gray-500">Mood</h3>
+                  <select value={mood} onChange={(event) => setMood(event.currentTarget.value)} className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-xs uppercase text-gray-300">{moods.map((option) => <option key={option} value={option} className="bg-[#111]">{option}</option>)}</select>
+                  {mood === "custom" && (
+                    <input
+                      value={customMood}
+                      onChange={(event) => setCustomMood(event.currentTarget.value)}
+                      placeholder="Name this mood"
+                      className="mt-3 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-xs text-gray-300 outline-none"
+                    />
+                  )}
+                </div>
               <div className="border-t border-white/5 pt-8">
                 <h3 className="mb-4 text-[10px] font-bold uppercase tracking-[0.3em] text-gray-500">Tags</h3>
                 <input value={tags} onChange={(event) => setTags(event.currentTarget.value)} placeholder="identity, systems" className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-xs text-gray-300 outline-none" />
@@ -872,7 +899,7 @@ function JournalDetail() {
               <div className="flex gap-2 border-t border-white/5 pt-8">
                 <button type="button" aria-pressed={isFavorited} onClick={() => setIsFavorited((value) => !value)} className={`flex h-10 w-10 items-center justify-center rounded-full border ${isFavorited ? "border-amber-400/30 text-amber-300" : "border-white/10 text-gray-500"}`}><Star size={16} fill={isFavorited ? "currentColor" : "none"} /></button>
                 <button type="button" aria-pressed={isPinned} onClick={() => setIsPinned((value) => !value)} className={`flex h-10 w-10 items-center justify-center rounded-full border ${isPinned ? "border-cyan-400/30 text-cyan-300" : "border-white/10 text-gray-500"}`}><Pin size={16} fill={isPinned ? "currentColor" : "none"} /></button>
-                <button type="button" onClick={() => void toggleArchived()} className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-gray-500"><Archive size={16} /></button>
+                <button type="button" aria-label={entry.isArchived ? "Unarchive entry" : "Archive entry"} aria-pressed={entry.isArchived} onClick={() => void toggleArchived()} className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-gray-500"><Archive size={16} /></button>
                 <button type="button" onClick={() => void remove()} className="flex h-10 w-10 items-center justify-center rounded-full border border-red-400/30 text-red-300"><Trash2 size={16} /></button>
               </div>
             </aside>
