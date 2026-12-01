@@ -1,16 +1,25 @@
-Migration notes
+# Database setup
 
-- For the root TanStack/Node application, apply the core schema and all ordered SQL migrations with `npm run db:migrate`. This loads `DATABASE_URL` from the process environment or the repository-root `.env` file.
-- 2026-11-25: Added `app_sessions` for Node/TanStack-backed application sessions, replacing the Fresh/Deno KV session store. Apply it against an existing database with:
+`schema.sql` is the single Supabase SQL setup file. It includes the application
+tables, indexes, idempotent additive upgrades from the previous migration set,
+RLS configuration, and the private `muse-private-media` Storage bucket.
+Re-running it is safe.
 
-psql $DATABASE_URL -v ON_ERROR_STOP=1 -f database/migrations/2026_11_25_add_app_sessions.sql
+Run it with the repository command, which prefers `DIRECT_DATABASE_URL` and
+falls back to `DATABASE_URL`:
 
-- 2026-11-25: Added idempotent password reset token fields for existing databases with `database/migrations/2026_11_25_add_password_reset_fields.sql`.
-- 2026-11-25: Added room metadata fields used by the Fresh room UI/API to existing databases with `database/migrations/2026_11_25_add_room_fields.sql`.
+```bash
+npm run db:migrate
+```
 
-- 2026-06-30: Added `follows` and `circle_members` tables to support server-side follow and circle membership persistence.
-- Run migration using your preferred SQL tool against the project's Postgres/CockroachDB instance, for example:
+The file can also be run in the Supabase SQL Editor. It uses Supabase's
+managed `storage` schema and is not intended for vanilla PostgreSQL.
 
-psql $DATABASE_URL -f database/migrations/2026_06_30_add_follows_and_circle_members.sql
+Schema setup does not move existing data-URL media into the bucket. Once
+records are present in the configured database, use `npm run db:migrate-media`
+for a read-only inventory; only pass `-- --apply` after verifying the target.
+Browser-local `blob:` attachment URLs have no server-side bytes to migrate.
 
-- `circle_members.circle_id` is not constrained by FK intentionally to avoid ordering issues if `circles` table is created in a later migration. If you prefer, add a FK constraint referencing `circles(id)` after ensuring `circles` exists.
+Two-factor authentication also requires `MUSE_TOTP_ENCRYPTION_KEY` to be set
+in the server environment. It must be a private, base64-encoded 32-byte key
+and backed up securely.

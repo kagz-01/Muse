@@ -40,6 +40,22 @@ describe("room API mapping", () => {
     });
   });
 
+  it("accepts the room cover and custom theme fields used by the creation form", () => {
+    expect(
+      parseRoomInput({
+        name: "Visual Archive",
+        coverImage: "data:image/png;base64,ZmFrZQ==",
+        customThemeHex: "#a855f7",
+        tags: ["visual", "archive"],
+      }, true),
+    ).toMatchObject({
+      name: "Visual Archive",
+      coverImage: "data:image/png;base64,ZmFrZQ==",
+      customThemeHex: "#a855f7",
+      tags: ["visual", "archive"],
+    });
+  });
+
   describe("room access", () => {
     beforeEach(() => {
       vi.mocked(queryDB).mockReset();

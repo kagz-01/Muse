@@ -5,9 +5,45 @@ import {
   type QueryResult,
   type QueryResultRow,
 } from "pg";
+import { existsSync, readFileSync } from "node:fs";
 import process from "node:process";
 
 let pool: Pool | undefined;
+
+function getPoolOptions(
+  connectionString: string,
+): ConstructorParameters<typeof Pool>[0] {
+  const url = new URL(connectionString);
+  if (
+    !url.hostname.endsWith(".supabase.com") &&
+    !url.hostname.endsWith(".supabase.co")
+  ) {
+    return { connectionString, max: 3 };
+  }
+
+  const caPath = process.env.PGSSLROOTCERT ||
+    [
+      "/etc/ssl/certs/ca-certificates.crt",
+      "/etc/ssl/cert.pem",
+      "/etc/pki/tls/certs/ca-bundle.crt",
+    ].find((candidate) => existsSync(candidate));
+  if (!caPath || !existsSync(caPath)) {
+    throw new Error(
+      "A trusted system CA bundle is required for verified Supabase TLS. Set PGSSLROOTCERT to its path.",
+    );
+  }
+
+  url.searchParams.delete("sslmode");
+  url.searchParams.delete("sslrootcert");
+  return {
+    connectionString: url.toString(),
+    ssl: {
+      ca: readFileSync(caPath, "utf8"),
+      rejectUnauthorized: true,
+    },
+    max: 3,
+  };
+}
 
 function getPool(): Pool {
   const connectionString = process.env.DATABASE_URL;
@@ -15,10 +51,7 @@ function getPool(): Pool {
     throw new Error("DATABASE_URL must be set to access the Muse database");
   }
 
-  pool ??= new Pool({
-    connectionString,
-    max: 3,
-  });
+  pool ??= new Pool(getPoolOptions(connectionString));
   return pool;
 }
 

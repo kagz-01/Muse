@@ -42,14 +42,17 @@ import { Route as ProfileUserIdRouteImport } from './routes/profile.$userId'
 import { Route as ProfileEditRouteImport } from './routes/profile.edit'
 import { Route as RoomsIdRouteImport } from './routes/rooms.$id'
 import { Route as ThreadsIdRouteImport } from './routes/threads.$id'
+import { Route as ApiAiAnalyzeRouteImport } from './routes/api/ai/analyze'
 import { Route as ApiAiSocraticRouteImport } from './routes/api/ai/socratic'
 import { Route as ApiAiSuggestEmojiRouteImport } from './routes/api/ai/suggest-emoji'
+import { Route as ApiArtifactsIdRouteImport } from './routes/api/artifacts.$id'
 import { Route as ApiArtifactsIngestUrlRouteImport } from './routes/api/artifacts/ingest-url'
 import { Route as ApiArtifactsUploadDocumentRouteImport } from './routes/api/artifacts/upload-document'
 import { Route as ApiAuth2faRouteImport } from './routes/api/auth/2fa'
 import { Route as ApiAuthDemoRouteImport } from './routes/api/auth/demo'
 import { Route as ApiAuthForgotPasswordRouteImport } from './routes/api/auth/forgot-password'
 import { Route as ApiAuthLoginRouteImport } from './routes/api/auth/login'
+import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth/logout'
 import { Route as ApiAuthRegisterRouteImport } from './routes/api/auth/register'
 import { Route as ApiAuthResetPasswordRouteImport } from './routes/api/auth/reset-password'
 import { Route as ApiAuthSessionRouteImport } from './routes/api/auth/session'
@@ -65,7 +68,10 @@ import { Route as ApiFollowersUnfollowRouteImport } from './routes/api/followers
 import { Route as ApiHealthServicesRouteImport } from './routes/api/health/services'
 import { Route as ApiItemsIdRouteImport } from './routes/api/items.$id'
 import { Route as ApiJournalIdRouteImport } from './routes/api/journal.$id'
+import { Route as ApiMediaResolveRouteImport } from './routes/api/media.resolve'
+import { Route as ApiMediaUploadUrlRouteImport } from './routes/api/media.upload-url'
 import { Route as ApiPersonalityGreetingRouteImport } from './routes/api/personality/greeting'
+import { Route as ApiProfileUserIdRouteImport } from './routes/api/profile.$userId'
 import { Route as ApiRoomsIdRouteImport } from './routes/api/rooms.$id'
 import { Route as ApiRoomsCreateRouteImport } from './routes/api/rooms.create'
 import { Route as ApiSynthesisCreateArtifactRouteImport } from './routes/api/synthesis.create-artifact'
@@ -252,6 +258,11 @@ const ThreadsIdRoute = ThreadsIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => ThreadsRoute,
 } as any)
+const ApiAiAnalyzeRoute = ApiAiAnalyzeRouteImport.update({
+  id: '/api/ai/analyze',
+  path: '/api/ai/analyze',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAiSocraticRoute = ApiAiSocraticRouteImport.update({
   id: '/api/ai/socratic',
   path: '/api/ai/socratic',
@@ -261,6 +272,11 @@ const ApiAiSuggestEmojiRoute = ApiAiSuggestEmojiRouteImport.update({
   id: '/api/ai/suggest-emoji',
   path: '/api/ai/suggest-emoji',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ApiArtifactsIdRoute = ApiArtifactsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiArtifactsRoute,
 } as any)
 const ApiArtifactsIngestUrlRoute = ApiArtifactsIngestUrlRouteImport.update({
   id: '/ingest-url',
@@ -291,6 +307,11 @@ const ApiAuthForgotPasswordRoute = ApiAuthForgotPasswordRouteImport.update({
 const ApiAuthLoginRoute = ApiAuthLoginRouteImport.update({
   id: '/api/auth/login',
   path: '/api/auth/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthLogoutRoute = ApiAuthLogoutRouteImport.update({
+  id: '/api/auth/logout',
+  path: '/api/auth/logout',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthRegisterRoute = ApiAuthRegisterRouteImport.update({
@@ -370,10 +391,25 @@ const ApiJournalIdRoute = ApiJournalIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => ApiJournalRoute,
 } as any)
+const ApiMediaResolveRoute = ApiMediaResolveRouteImport.update({
+  id: '/api/media/resolve',
+  path: '/api/media/resolve',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMediaUploadUrlRoute = ApiMediaUploadUrlRouteImport.update({
+  id: '/api/media/upload-url',
+  path: '/api/media/upload-url',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPersonalityGreetingRoute = ApiPersonalityGreetingRouteImport.update({
   id: '/api/personality/greeting',
   path: '/api/personality/greeting',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ApiProfileUserIdRoute = ApiProfileUserIdRouteImport.update({
+  id: '/$userId',
+  path: '/$userId',
+  getParentRoute: () => ApiProfileRoute,
 } as any)
 const ApiRoomsIdRoute = ApiRoomsIdRouteImport.update({
   id: '/$id',
@@ -503,7 +539,7 @@ export interface FileRoutesByFullPath {
   '/api/joke': typeof ApiJokeRoute
   '/api/journal': typeof ApiJournalRouteWithChildren
   '/api/mirror': typeof ApiMirrorRoute
-  '/api/profile': typeof ApiProfileRoute
+  '/api/profile': typeof ApiProfileRouteWithChildren
   '/api/rooms': typeof ApiRoomsRouteWithChildren
   '/api/threads': typeof ApiThreadsRouteWithChildren
   '/greet/$name': typeof GreetNameRoute
@@ -512,14 +548,17 @@ export interface FileRoutesByFullPath {
   '/profile/edit': typeof ProfileEditRoute
   '/rooms/$id': typeof RoomsIdRouteWithChildren
   '/threads/$id': typeof ThreadsIdRoute
+  '/api/ai/analyze': typeof ApiAiAnalyzeRoute
   '/api/ai/socratic': typeof ApiAiSocraticRoute
   '/api/ai/suggest-emoji': typeof ApiAiSuggestEmojiRoute
+  '/api/artifacts/$id': typeof ApiArtifactsIdRoute
   '/api/artifacts/ingest-url': typeof ApiArtifactsIngestUrlRoute
   '/api/artifacts/upload-document': typeof ApiArtifactsUploadDocumentRoute
   '/api/auth/2fa': typeof ApiAuth2faRoute
   '/api/auth/demo': typeof ApiAuthDemoRoute
   '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
   '/api/auth/session': typeof ApiAuthSessionRoute
@@ -535,7 +574,10 @@ export interface FileRoutesByFullPath {
   '/api/health/services': typeof ApiHealthServicesRoute
   '/api/items/$id': typeof ApiItemsIdRouteWithChildren
   '/api/journal/$id': typeof ApiJournalIdRouteWithChildren
+  '/api/media/resolve': typeof ApiMediaResolveRoute
+  '/api/media/upload-url': typeof ApiMediaUploadUrlRoute
   '/api/personality/greeting': typeof ApiPersonalityGreetingRoute
+  '/api/profile/$userId': typeof ApiProfileUserIdRoute
   '/api/rooms/$id': typeof ApiRoomsIdRoute
   '/api/rooms/create': typeof ApiRoomsCreateRoute
   '/api/synthesis/create-artifact': typeof ApiSynthesisCreateArtifactRoute
@@ -582,7 +624,7 @@ export interface FileRoutesByTo {
   '/api/joke': typeof ApiJokeRoute
   '/api/journal': typeof ApiJournalRouteWithChildren
   '/api/mirror': typeof ApiMirrorRoute
-  '/api/profile': typeof ApiProfileRoute
+  '/api/profile': typeof ApiProfileRouteWithChildren
   '/api/rooms': typeof ApiRoomsRouteWithChildren
   '/api/threads': typeof ApiThreadsRouteWithChildren
   '/greet/$name': typeof GreetNameRoute
@@ -591,14 +633,17 @@ export interface FileRoutesByTo {
   '/profile/edit': typeof ProfileEditRoute
   '/rooms/$id': typeof RoomsIdRouteWithChildren
   '/threads/$id': typeof ThreadsIdRoute
+  '/api/ai/analyze': typeof ApiAiAnalyzeRoute
   '/api/ai/socratic': typeof ApiAiSocraticRoute
   '/api/ai/suggest-emoji': typeof ApiAiSuggestEmojiRoute
+  '/api/artifacts/$id': typeof ApiArtifactsIdRoute
   '/api/artifacts/ingest-url': typeof ApiArtifactsIngestUrlRoute
   '/api/artifacts/upload-document': typeof ApiArtifactsUploadDocumentRoute
   '/api/auth/2fa': typeof ApiAuth2faRoute
   '/api/auth/demo': typeof ApiAuthDemoRoute
   '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
   '/api/auth/session': typeof ApiAuthSessionRoute
@@ -614,7 +659,10 @@ export interface FileRoutesByTo {
   '/api/health/services': typeof ApiHealthServicesRoute
   '/api/items/$id': typeof ApiItemsIdRouteWithChildren
   '/api/journal/$id': typeof ApiJournalIdRouteWithChildren
+  '/api/media/resolve': typeof ApiMediaResolveRoute
+  '/api/media/upload-url': typeof ApiMediaUploadUrlRoute
   '/api/personality/greeting': typeof ApiPersonalityGreetingRoute
+  '/api/profile/$userId': typeof ApiProfileUserIdRoute
   '/api/rooms/$id': typeof ApiRoomsIdRoute
   '/api/rooms/create': typeof ApiRoomsCreateRoute
   '/api/synthesis/create-artifact': typeof ApiSynthesisCreateArtifactRoute
@@ -662,7 +710,7 @@ export interface FileRoutesById {
   '/api/joke': typeof ApiJokeRoute
   '/api/journal': typeof ApiJournalRouteWithChildren
   '/api/mirror': typeof ApiMirrorRoute
-  '/api/profile': typeof ApiProfileRoute
+  '/api/profile': typeof ApiProfileRouteWithChildren
   '/api/rooms': typeof ApiRoomsRouteWithChildren
   '/api/threads': typeof ApiThreadsRouteWithChildren
   '/greet/$name': typeof GreetNameRoute
@@ -671,14 +719,17 @@ export interface FileRoutesById {
   '/profile/edit': typeof ProfileEditRoute
   '/rooms/$id': typeof RoomsIdRouteWithChildren
   '/threads/$id': typeof ThreadsIdRoute
+  '/api/ai/analyze': typeof ApiAiAnalyzeRoute
   '/api/ai/socratic': typeof ApiAiSocraticRoute
   '/api/ai/suggest-emoji': typeof ApiAiSuggestEmojiRoute
+  '/api/artifacts/$id': typeof ApiArtifactsIdRoute
   '/api/artifacts/ingest-url': typeof ApiArtifactsIngestUrlRoute
   '/api/artifacts/upload-document': typeof ApiArtifactsUploadDocumentRoute
   '/api/auth/2fa': typeof ApiAuth2faRoute
   '/api/auth/demo': typeof ApiAuthDemoRoute
   '/api/auth/forgot-password': typeof ApiAuthForgotPasswordRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/register': typeof ApiAuthRegisterRoute
   '/api/auth/reset-password': typeof ApiAuthResetPasswordRoute
   '/api/auth/session': typeof ApiAuthSessionRoute
@@ -694,7 +745,10 @@ export interface FileRoutesById {
   '/api/health/services': typeof ApiHealthServicesRoute
   '/api/items/$id': typeof ApiItemsIdRouteWithChildren
   '/api/journal/$id': typeof ApiJournalIdRouteWithChildren
+  '/api/media/resolve': typeof ApiMediaResolveRoute
+  '/api/media/upload-url': typeof ApiMediaUploadUrlRoute
   '/api/personality/greeting': typeof ApiPersonalityGreetingRoute
+  '/api/profile/$userId': typeof ApiProfileUserIdRoute
   '/api/rooms/$id': typeof ApiRoomsIdRoute
   '/api/rooms/create': typeof ApiRoomsCreateRoute
   '/api/synthesis/create-artifact': typeof ApiSynthesisCreateArtifactRoute
@@ -752,14 +806,17 @@ export interface FileRouteTypes {
     | '/profile/edit'
     | '/rooms/$id'
     | '/threads/$id'
+    | '/api/ai/analyze'
     | '/api/ai/socratic'
     | '/api/ai/suggest-emoji'
+    | '/api/artifacts/$id'
     | '/api/artifacts/ingest-url'
     | '/api/artifacts/upload-document'
     | '/api/auth/2fa'
     | '/api/auth/demo'
     | '/api/auth/forgot-password'
     | '/api/auth/login'
+    | '/api/auth/logout'
     | '/api/auth/register'
     | '/api/auth/reset-password'
     | '/api/auth/session'
@@ -775,7 +832,10 @@ export interface FileRouteTypes {
     | '/api/health/services'
     | '/api/items/$id'
     | '/api/journal/$id'
+    | '/api/media/resolve'
+    | '/api/media/upload-url'
     | '/api/personality/greeting'
+    | '/api/profile/$userId'
     | '/api/rooms/$id'
     | '/api/rooms/create'
     | '/api/synthesis/create-artifact'
@@ -831,14 +891,17 @@ export interface FileRouteTypes {
     | '/profile/edit'
     | '/rooms/$id'
     | '/threads/$id'
+    | '/api/ai/analyze'
     | '/api/ai/socratic'
     | '/api/ai/suggest-emoji'
+    | '/api/artifacts/$id'
     | '/api/artifacts/ingest-url'
     | '/api/artifacts/upload-document'
     | '/api/auth/2fa'
     | '/api/auth/demo'
     | '/api/auth/forgot-password'
     | '/api/auth/login'
+    | '/api/auth/logout'
     | '/api/auth/register'
     | '/api/auth/reset-password'
     | '/api/auth/session'
@@ -854,7 +917,10 @@ export interface FileRouteTypes {
     | '/api/health/services'
     | '/api/items/$id'
     | '/api/journal/$id'
+    | '/api/media/resolve'
+    | '/api/media/upload-url'
     | '/api/personality/greeting'
+    | '/api/profile/$userId'
     | '/api/rooms/$id'
     | '/api/rooms/create'
     | '/api/synthesis/create-artifact'
@@ -910,14 +976,17 @@ export interface FileRouteTypes {
     | '/profile/edit'
     | '/rooms/$id'
     | '/threads/$id'
+    | '/api/ai/analyze'
     | '/api/ai/socratic'
     | '/api/ai/suggest-emoji'
+    | '/api/artifacts/$id'
     | '/api/artifacts/ingest-url'
     | '/api/artifacts/upload-document'
     | '/api/auth/2fa'
     | '/api/auth/demo'
     | '/api/auth/forgot-password'
     | '/api/auth/login'
+    | '/api/auth/logout'
     | '/api/auth/register'
     | '/api/auth/reset-password'
     | '/api/auth/session'
@@ -933,7 +1002,10 @@ export interface FileRouteTypes {
     | '/api/health/services'
     | '/api/items/$id'
     | '/api/journal/$id'
+    | '/api/media/resolve'
+    | '/api/media/upload-url'
     | '/api/personality/greeting'
+    | '/api/profile/$userId'
     | '/api/rooms/$id'
     | '/api/rooms/create'
     | '/api/synthesis/create-artifact'
@@ -981,16 +1053,18 @@ export interface RootRouteChildren {
   ApiJokeRoute: typeof ApiJokeRoute
   ApiJournalRoute: typeof ApiJournalRouteWithChildren
   ApiMirrorRoute: typeof ApiMirrorRoute
-  ApiProfileRoute: typeof ApiProfileRoute
+  ApiProfileRoute: typeof ApiProfileRouteWithChildren
   ApiRoomsRoute: typeof ApiRoomsRouteWithChildren
   ApiThreadsRoute: typeof ApiThreadsRouteWithChildren
   GreetNameRoute: typeof GreetNameRoute
+  ApiAiAnalyzeRoute: typeof ApiAiAnalyzeRoute
   ApiAiSocraticRoute: typeof ApiAiSocraticRoute
   ApiAiSuggestEmojiRoute: typeof ApiAiSuggestEmojiRoute
   ApiAuth2faRoute: typeof ApiAuth2faRoute
   ApiAuthDemoRoute: typeof ApiAuthDemoRoute
   ApiAuthForgotPasswordRoute: typeof ApiAuthForgotPasswordRoute
   ApiAuthLoginRoute: typeof ApiAuthLoginRoute
+  ApiAuthLogoutRoute: typeof ApiAuthLogoutRoute
   ApiAuthRegisterRoute: typeof ApiAuthRegisterRoute
   ApiAuthResetPasswordRoute: typeof ApiAuthResetPasswordRoute
   ApiAuthSessionRoute: typeof ApiAuthSessionRoute
@@ -1001,6 +1075,8 @@ export interface RootRouteChildren {
   ApiCommunityCollaboratorsRoute: typeof ApiCommunityCollaboratorsRoute
   ApiCommunityStreamRoute: typeof ApiCommunityStreamRoute
   ApiHealthServicesRoute: typeof ApiHealthServicesRoute
+  ApiMediaResolveRoute: typeof ApiMediaResolveRoute
+  ApiMediaUploadUrlRoute: typeof ApiMediaUploadUrlRoute
   ApiPersonalityGreetingRoute: typeof ApiPersonalityGreetingRoute
   ApiSynthesisCreateArtifactRoute: typeof ApiSynthesisCreateArtifactRoute
   ApiSynthesisParseRoute: typeof ApiSynthesisParseRoute
@@ -1248,6 +1324,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ThreadsIdRouteImport
       parentRoute: typeof ThreadsRoute
     }
+    '/api/ai/analyze': {
+      id: '/api/ai/analyze'
+      path: '/api/ai/analyze'
+      fullPath: '/api/ai/analyze'
+      preLoaderRoute: typeof ApiAiAnalyzeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/ai/socratic': {
       id: '/api/ai/socratic'
       path: '/api/ai/socratic'
@@ -1261,6 +1344,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/ai/suggest-emoji'
       preLoaderRoute: typeof ApiAiSuggestEmojiRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/artifacts/$id': {
+      id: '/api/artifacts/$id'
+      path: '/$id'
+      fullPath: '/api/artifacts/$id'
+      preLoaderRoute: typeof ApiArtifactsIdRouteImport
+      parentRoute: typeof ApiArtifactsRoute
     }
     '/api/artifacts/ingest-url': {
       id: '/api/artifacts/ingest-url'
@@ -1302,6 +1392,13 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/login'
       fullPath: '/api/auth/login'
       preLoaderRoute: typeof ApiAuthLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/logout': {
+      id: '/api/auth/logout'
+      path: '/api/auth/logout'
+      fullPath: '/api/auth/logout'
+      preLoaderRoute: typeof ApiAuthLogoutRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/register': {
@@ -1409,12 +1506,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiJournalIdRouteImport
       parentRoute: typeof ApiJournalRoute
     }
+    '/api/media/resolve': {
+      id: '/api/media/resolve'
+      path: '/api/media/resolve'
+      fullPath: '/api/media/resolve'
+      preLoaderRoute: typeof ApiMediaResolveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/media/upload-url': {
+      id: '/api/media/upload-url'
+      path: '/api/media/upload-url'
+      fullPath: '/api/media/upload-url'
+      preLoaderRoute: typeof ApiMediaUploadUrlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/personality/greeting': {
       id: '/api/personality/greeting'
       path: '/api/personality/greeting'
       fullPath: '/api/personality/greeting'
       preLoaderRoute: typeof ApiPersonalityGreetingRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/profile/$userId': {
+      id: '/api/profile/$userId'
+      path: '/$userId'
+      fullPath: '/api/profile/$userId'
+      preLoaderRoute: typeof ApiProfileUserIdRouteImport
+      parentRoute: typeof ApiProfileRoute
     }
     '/api/rooms/$id': {
       id: '/api/rooms/$id'
@@ -1628,11 +1746,13 @@ const ThreadsRouteWithChildren =
   ThreadsRoute._addFileChildren(ThreadsRouteChildren)
 
 interface ApiArtifactsRouteChildren {
+  ApiArtifactsIdRoute: typeof ApiArtifactsIdRoute
   ApiArtifactsIngestUrlRoute: typeof ApiArtifactsIngestUrlRoute
   ApiArtifactsUploadDocumentRoute: typeof ApiArtifactsUploadDocumentRoute
 }
 
 const ApiArtifactsRouteChildren: ApiArtifactsRouteChildren = {
+  ApiArtifactsIdRoute: ApiArtifactsIdRoute,
   ApiArtifactsIngestUrlRoute: ApiArtifactsIngestUrlRoute,
   ApiArtifactsUploadDocumentRoute: ApiArtifactsUploadDocumentRoute,
 }
@@ -1705,6 +1825,18 @@ const ApiJournalRouteWithChildren = ApiJournalRoute._addFileChildren(
   ApiJournalRouteChildren,
 )
 
+interface ApiProfileRouteChildren {
+  ApiProfileUserIdRoute: typeof ApiProfileUserIdRoute
+}
+
+const ApiProfileRouteChildren: ApiProfileRouteChildren = {
+  ApiProfileUserIdRoute: ApiProfileUserIdRoute,
+}
+
+const ApiProfileRouteWithChildren = ApiProfileRoute._addFileChildren(
+  ApiProfileRouteChildren,
+)
+
 interface ApiRoomsRouteChildren {
   ApiRoomsIdRoute: typeof ApiRoomsIdRoute
   ApiRoomsCreateRoute: typeof ApiRoomsCreateRoute
@@ -1760,16 +1892,18 @@ const rootRouteChildren: RootRouteChildren = {
   ApiJokeRoute: ApiJokeRoute,
   ApiJournalRoute: ApiJournalRouteWithChildren,
   ApiMirrorRoute: ApiMirrorRoute,
-  ApiProfileRoute: ApiProfileRoute,
+  ApiProfileRoute: ApiProfileRouteWithChildren,
   ApiRoomsRoute: ApiRoomsRouteWithChildren,
   ApiThreadsRoute: ApiThreadsRouteWithChildren,
   GreetNameRoute: GreetNameRoute,
+  ApiAiAnalyzeRoute: ApiAiAnalyzeRoute,
   ApiAiSocraticRoute: ApiAiSocraticRoute,
   ApiAiSuggestEmojiRoute: ApiAiSuggestEmojiRoute,
   ApiAuth2faRoute: ApiAuth2faRoute,
   ApiAuthDemoRoute: ApiAuthDemoRoute,
   ApiAuthForgotPasswordRoute: ApiAuthForgotPasswordRoute,
   ApiAuthLoginRoute: ApiAuthLoginRoute,
+  ApiAuthLogoutRoute: ApiAuthLogoutRoute,
   ApiAuthRegisterRoute: ApiAuthRegisterRoute,
   ApiAuthResetPasswordRoute: ApiAuthResetPasswordRoute,
   ApiAuthSessionRoute: ApiAuthSessionRoute,
@@ -1780,6 +1914,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCommunityCollaboratorsRoute: ApiCommunityCollaboratorsRoute,
   ApiCommunityStreamRoute: ApiCommunityStreamRoute,
   ApiHealthServicesRoute: ApiHealthServicesRoute,
+  ApiMediaResolveRoute: ApiMediaResolveRoute,
+  ApiMediaUploadUrlRoute: ApiMediaUploadUrlRoute,
   ApiPersonalityGreetingRoute: ApiPersonalityGreetingRoute,
   ApiSynthesisCreateArtifactRoute: ApiSynthesisCreateArtifactRoute,
   ApiSynthesisParseRoute: ApiSynthesisParseRoute,
@@ -1798,10 +1934,11 @@ export const routeTree = rootRouteImport
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
+import type { startInstance } from './start.ts'
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }

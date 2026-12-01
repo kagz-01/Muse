@@ -23,7 +23,23 @@ async function canAccessItem(userId: string, itemId: string): Promise<boolean> {
      LEFT JOIN rooms r ON r.id = i.room_id
      LEFT JOIN room_collaborators rc ON rc.room_id = r.id
      WHERE i.id = $1
-       AND (i.is_public = true OR i.user_id = $2 OR rc.user_id = $2)`,
+       AND (
+         i.is_public = true
+         OR i.user_id = $2
+         OR rc.user_id = $2
+         OR (
+           i.shared_with_user_id = $2
+           AND EXISTS (
+             SELECT 1
+             FROM entanglements e
+             WHERE e.status = 'accepted'
+               AND (
+                 (e.requester_id = i.user_id AND e.addressee_id = $2)
+                 OR (e.requester_id = $2 AND e.addressee_id = i.user_id)
+               )
+           )
+         )
+       )`,
     itemId,
     userId,
   );
@@ -47,7 +63,7 @@ export async function getSocialResponse(request: Request): Promise<Response> {
     if (action === "requests") {
       const requests = await queryDB(
         `SELECT e.id, e.requester_id, u.name, u.username, u.avatar_url,
-                e.created_at
+                e.request_message, e.created_at
          FROM entanglements e
          JOIN users u ON u.id = e.requester_id
          WHERE e.addressee_id = $1 AND e.status = 'pending'
@@ -94,13 +110,18 @@ export async function getSocialResponse(request: Request): Promise<Response> {
       if (!accepted.length) return Response.json({ sparks: [] });
 
       const sparks = await queryDB(
-        `SELECT id, title AS content, created_at,
-                CASE WHEN room_id IS NULL THEN 'network' ELSE 'item' END AS type
-         FROM items
-         WHERE user_id = $1 AND is_public = true
-         ORDER BY created_at DESC
+        `SELECT i.id, i.title AS content, i.created_at,
+                CASE WHEN i.room_id IS NULL THEN 'network' ELSE 'item' END AS type,
+                (SELECT sr.emoji
+                 FROM spark_reactions sr
+                 WHERE sr.item_id = i.id AND sr.user_id = $2) AS my_reaction
+         FROM items i
+         WHERE i.user_id = $1
+           AND (i.is_public = true OR i.shared_with_user_id = $2)
+         ORDER BY i.created_at DESC
          LIMIT 10`,
         partnerId,
+        userId,
       );
       return Response.json({ sparks });
     }
@@ -130,13 +151,25 @@ export async function postSocialResponse(request: Request): Promise<Response> {
         : "";
       if (!targetId) return jsonError("addresseeId required", 400);
       if (targetId === userId) return jsonError("Cannot request yourself", 400);
+      const requestMessage = typeof body.message === "string"
+        ? body.message.trim()
+        : null;
+      if (
+        (body.message !== undefined &&
+          (typeof body.message !== "string" || !requestMessage)) ||
+        (requestMessage !== null && requestMessage.length > 2_000)
+      ) {
+        return jsonError("A request message must be between 1 and 2,000 characters", 400);
+      }
 
       await executeDB(
-        `INSERT INTO entanglements (requester_id, addressee_id, status)
-         VALUES ($1, $2, 'pending')
+        `INSERT INTO entanglements
+           (requester_id, addressee_id, status, request_message)
+         VALUES ($1, $2, 'pending', $3)
          ON CONFLICT (requester_id, addressee_id) DO NOTHING`,
         userId,
         targetId,
+        requestMessage,
       );
       return Response.json({ success: true });
     }

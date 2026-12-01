@@ -1,9 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { queryDB } from "./db";
 import {
   clearDemoCookie,
   getSessionUser,
   setDemoCookie,
 } from "./auth";
+
+vi.mock("./db", () => ({
+  executeDB: vi.fn(),
+  queryDB: vi.fn(),
+}));
 
 describe("session helpers", () => {
   it("recognizes a demo session without a database lookup", async () => {
@@ -14,10 +20,19 @@ describe("session helpers", () => {
     await expect(getSessionUser(request)).resolves.toBe("__demo__");
   });
 
-  it("returns null when the request has no session cookie", async () => {
+  it("uses the demo session when guest access is enabled and no cookie exists", async () => {
     const request = new Request("http://localhost/api/auth/session");
 
-    await expect(getSessionUser(request)).resolves.toBeNull();
+    await expect(getSessionUser(request)).resolves.toBe("__demo__");
+  });
+
+  it("surfaces database errors for registered-session lookups", async () => {
+    vi.mocked(queryDB).mockRejectedValue(new Error("database unavailable"));
+    const request = new Request("http://localhost/api/auth/session", {
+      headers: { cookie: "muse_session=registered-session" },
+    });
+
+    await expect(getSessionUser(request)).rejects.toThrow("database unavailable");
   });
 
   it("sets and clears the HTTP-only demo cookie", () => {

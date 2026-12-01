@@ -17,6 +17,8 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
   const [isSuccess, setIsSuccess] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isForgotPassword, setIsForgotPassword] = useState(false);
+  const [twoFactorChallengeId, setTwoFactorChallengeId] = useState("");
+  const [twoFactorToken, setTwoFactorToken] = useState("");
 
   const handleForgotPassword = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -78,7 +80,63 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
         return;
       }
 
+      if (localMode === "login" && response.status === 200) {
+        let challenge: unknown;
+        try {
+          challenge = await response.json();
+        } catch {
+          setErrorMsg("Login could not be completed. Please try again.");
+          setIsSyncing(false);
+          return;
+        }
+        if (
+          typeof challenge !== "object" || challenge === null ||
+          !("twoFactorRequired" in challenge) ||
+          challenge.twoFactorRequired !== true ||
+          !("challengeId" in challenge) ||
+          typeof challenge.challengeId !== "string"
+        ) {
+          setErrorMsg("Login could not be completed. Please try again.");
+          setIsSyncing(false);
+          return;
+        }
+        setTwoFactorChallengeId(challenge.challengeId);
+        setTwoFactorToken("");
+        setIsSyncing(false);
+        return;
+      }
+
       // Cinematic sync effect on success
+      setIsSyncing(false);
+      setIsSuccess(true);
+      setTimeout(() => {
+        globalThis.location.href = "/dashboard";
+      }, 1000);
+    } catch (_err) {
+      setErrorMsg("Network error connecting to Vault.");
+      setIsSyncing(false);
+    }
+  };
+
+  const handleTwoFactorSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setIsSyncing(true);
+    setErrorMsg("");
+    try {
+      const response = await fetch("/api/auth/2fa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "login",
+          challengeId: twoFactorChallengeId,
+          token: twoFactorToken,
+        }),
+      });
+      if (!response.ok) {
+        setErrorMsg(await response.text() || "Unable to verify the code.");
+        setIsSyncing(false);
+        return;
+      }
       setIsSyncing(false);
       setIsSuccess(true);
       setTimeout(() => {
@@ -185,6 +243,57 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
                     Connecting to your cognitive vault...
                   </p>
                 </div>
+              )
+              : twoFactorChallengeId
+              ? (
+                <form onSubmit={handleTwoFactorSubmit} className="space-y-6">
+                  <p className="text-sm leading-relaxed text-gray-400">
+                    Enter the six-digit code from your authenticator app to finish signing in.
+                  </p>
+                  <div className="space-y-2.5">
+                    <label
+                      htmlFor="login-two-factor-token"
+                      className="flex items-center gap-2 text-[9px] font-bold uppercase tracking-[0.3em] text-gray-600"
+                    >
+                      <Icons.Shield size={12} /> Authentication Code
+                    </label>
+                    <input
+                      id="login-two-factor-token"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      pattern="[0-9]{6}"
+                      maxLength={6}
+                      required
+                      autoFocus
+                      value={twoFactorToken}
+                      onChange={(event) =>
+                        setTwoFactorToken(event.currentTarget.value.replace(/\D/g, ""))}
+                      placeholder="000000"
+                      className="w-full bg-white/[0.03] border border-white/5 rounded-xl px-5 py-4 text-center text-white placeholder-gray-800 focus:outline-none focus:border-canvas-primary/40 focus:bg-white/[0.05] transition-all text-lg font-mono tracking-[0.5em]"
+                    />
+                  </div>
+                  <div className="pt-2 space-y-3">
+                    <button
+                      type="submit"
+                      disabled={isSyncing}
+                      className="group relative w-full py-4 rounded-xl bg-white text-black font-bold uppercase tracking-[0.3em] text-[10px] hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      {isSyncing ? "VERIFYING..." : "VERIFY AND LOGIN"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTwoFactorChallengeId("");
+                        setTwoFactorToken("");
+                        setErrorMsg("");
+                      }}
+                      className="w-full py-3 text-[9px] font-bold uppercase tracking-[0.2em] text-gray-500 hover:text-white transition-colors"
+                    >
+                      BACK TO LOGIN
+                    </button>
+                  </div>
+                </form>
               )
               : isForgotPassword
               ? (
@@ -332,7 +441,7 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
                 </form>
               )}
 
-            {!isSuccess && (
+            {!isSuccess && !twoFactorChallengeId && (
               <div className="mt-8 pt-6 border-t border-white/5 flex flex-col items-center gap-3 animate-in fade-in slide-in-from-bottom-4 duration-500 fill-mode-both delay-[600ms]">
                 <p className="text-[10px] text-gray-600 font-mono">
                   {localMode === "signup"

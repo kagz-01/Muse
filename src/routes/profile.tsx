@@ -1,2 +1,15 @@
-import{createFileRoute}from"@tanstack/react-router";import{useEffect,useState}from"react";
-export const Route=createFileRoute("/profile")({component:ProfilePage});function ProfilePage(){const[p,setP]=useState<any>(null);useEffect(()=>{fetch("/api/profile",{credentials:"same-origin"}).then(r=>r.ok?r.json():null).then(setP)},[]);return<main className="min-h-screen bg-[var(--muse-bg)] px-5 py-10 text-[var(--muse-text)]"><div className="mx-auto max-w-3xl"><a href="/dashboard" className="text-xs uppercase text-[var(--muse-muted)]">← Muse</a><div className="mt-8 rounded-[2.5rem] border border-[var(--muse-border)] bg-[var(--muse-surface)] p-8"><p className="text-xs uppercase tracking-widest text-canvas-primary">Profile</p><h1 className="mt-4 text-5xl font-semibold">{p?.name||p?.username||"Muse"}</h1><p className="mt-4 text-[var(--muse-muted)]">{p?.email}</p><a href="/settings" className="mt-8 inline-block rounded-full bg-[var(--muse-text)] px-5 py-3 text-xs font-bold uppercase text-[var(--muse-bg)]">Edit settings</a></div></div></main>}
+import {
+  createFileRoute,
+  Outlet,
+  useRouterState,
+} from "@tanstack/react-router";
+import ProfilePage from "../components/profile/ProfilePage";
+
+export const Route = createFileRoute("/profile")({
+  component: ProfileRoute,
+});
+
+function ProfileRoute() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  return pathname.startsWith("/profile/") ? <Outlet /> : <ProfilePage />;
+}

@@ -47,7 +47,7 @@ Muse centers on an integrated flow across Rooms, Threads, Journal, Streaks, Mirr
 - Root-level TanStack routes, Node server handlers, authentication, sessions, and PostgreSQL helpers
 - Muse landing experience and theme preferences ported to React
 - Initial authenticated dashboard and PostgreSQL-backed room list/create/detail/update/delete APIs
-- Remaining Fresh behavior is being ported incrementally; preserve `fresh/` until route, API, and service parity is verified
+- Fresh behavior has been ported into TanStack; preserve `fresh/` until the remaining browser, deployment, and parity sign-off is complete
 
 ## Architecture overview
 
@@ -57,7 +57,7 @@ The application entry point is the root-level TanStack Start project and runs on
 
 - `src/routes/`, `src/server/`, and `src/components/` contain the root TanStack application
 - `fresh/` contains the original Fresh pages, API handlers, islands, signals, and Deno configuration; it is a migration reference, not the active application runtime
-- Port each behavior into TanStack and verify database and service wiring before removing the Fresh reference
+- The TanStack implementation is the active runtime; retain the Fresh reference until the migration checklist is signed off
 - `ai-engine/`, `database/`, and `blockchain-security/` remain service/data boundaries; the TanStack application must be wired to them and preserve their existing behavior
 
 ### AI engine
@@ -77,8 +77,9 @@ The `blockchain-security/` workspace contains Rust tooling and contract projects
 ## Current system status
 
 - TanStack is the active application runtime; migration is in progress
-- Landing, authentication, dashboard, and room flows are present in the TanStack app
-- Remaining workflows and integrations must be verified against `fresh/` before the reference is removed
+- Landing, authentication, dashboard, creation, rooms, journal, threads, community, account, and insights flows are present in TanStack
+- API groups have passed registered-account checks against an isolated PostgreSQL database using synthetic data; external AI and health providers were not contacted
+- Full browser/regression and deployment-configuration sign-off remain open before the Fresh reference is removed
 
 ## Tech stack
 
@@ -97,7 +98,8 @@ npm install
 npm run dev
 ```
 
-Copy `.env.example` to `.env` and set `DATABASE_URL` before using database-backed features. Room synthesis also requires `DATABASE_URL` and `OPENAI_API_KEY` on the AI Engine service.
+Copy `.env.example` to `.env.local` and set `DATABASE_URL` before using database-backed features. For Supabase, use the pooled connection URL for runtime access and set `DIRECT_DATABASE_URL` to the direct connection URL for schema migrations. The migration script loads `.env.local` (then `.env`) and prefers the direct URL. Room synthesis also requires `DATABASE_URL` and `OPENAI_API_KEY` on the AI Engine service.
+Server-side AI, password-reset email, and 2FA require `GROQ_API_KEY`, `RESEND_API_KEY`, and `MUSE_TOTP_ENCRYPTION_KEY` respectively when those features are enabled. Keep these values in server/container environment configuration, not client code.
 
 Open `http://localhost:3000`.
 
@@ -119,7 +121,7 @@ npm install
 npm run dev
 ```
 
-The TanStack app is the active target. Its landing, authentication, dashboard, and room slices are migrated; work on the remaining product flows and API parity is ongoing. The original implementation remains in `fresh/` as a reference.
+The TanStack app is the active runtime. Product routes and API groups are migrated and their registered-account database flows have been checked with synthetic data. Keep the original `fresh/` implementation until the remaining browser, deployment, and overall parity checks are complete.
 
 ### AI engine quickstart
 
@@ -139,13 +141,24 @@ docker compose up --build muse-app
 
 ### Database quickstart
 
-The database schema is in `database/schema.sql` and targets PostgreSQL / CockroachDB.
+`database/schema.sql` is the single Supabase setup file. It contains the application tables, indexes, idempotent additive upgrades from the former SQL migrations, RLS configuration, and the private Storage bucket. It is safe to re-run and is Supabase-specific because it provisions `storage.buckets`.
 
 ```bash
-psql your_database_name < database/schema.sql
+npm run db:migrate
 ```
 
-If you need a local Postgres instance, use Docker or your preferred local setup.
+Application tables have RLS enabled without Supabase client-role policies because authorization remains in Muse's server-side sessions; the server's database role must own these tables or have `BYPASSRLS`. The bucket `muse-private-media` is private, allows up to 50 MiB per object, and restricts MIME types. Apply the same file from the Supabase SQL Editor with **Run** if you prefer the dashboard.
+
+Storage inventory:
+- Avatars: `users.avatar_url` → `<user-id>/avatars/…`
+- Room covers: `rooms.cover_image` → `<user-id>/room-covers/…`
+- Thread covers: `threads.cover_image` → `<user-id>/thread-covers/…`
+- Journal attachments: `journal_entries.synthesized_context.attachments[].url` → `<user-id>/journal-attachments/…`
+- Original documents sent to the AI extraction service are not retained, so they do not currently need bucket storage.
+
+The app authorizes uploads through Muse sessions, uses signed upload URLs, and only returns expiring signed read URLs from authorized app responses. SQL setup does not move existing data. After existing Muse records are present in the configured database, `npm run db:migrate-media` performs a read-only dry run for data-URL media; add `-- --apply` only after verifying the database and bucket. This command migrates media references, not the rest of the database. Older journal attachments stored only as browser-local `blob:` URLs have no server-side file bytes to migrate.
+
+The single schema file requires Supabase's managed `storage` schema and is not intended for vanilla PostgreSQL.
 
 ## Important reference docs
 
