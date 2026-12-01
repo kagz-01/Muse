@@ -1,6 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getSessionUser, isDemoUser } from "../../server/auth";
 import { queryDB, withTransaction } from "../../server/db";
+import {
+  InvalidMediaInputError,
+  persistMediaValue,
+} from "../../server/media";
 import { mapThreadRow } from "../../server/threads";
 
 export async function getThreadResponse(
@@ -70,6 +74,14 @@ export const Route = createFileRoute("/api/threads/$id")({
       const owned=await queryDB("SELECT t.id FROM threads t JOIN rooms r ON t.room_id=r.id WHERE t.id=$1 AND r.user_id=$2",params.id,userId);
       if(!owned[0])return new Response("Not found",{status:404});
       const body=await request.json().catch(()=>null) as Record<string,unknown>|null;if(!body)return new Response("Invalid JSON",{status:400});
+      if(body.coverImage!==undefined){
+        try {
+          body.coverImage=await persistMediaValue(body.coverImage,userId,"thread-cover");
+        } catch(error) {
+          if(error instanceof InvalidMediaInputError)return new Response(error.message,{status:400});
+          throw error;
+        }
+      }
       const map:Record<string,string>={title:"title",description:"description",mood:"mood",format:"format",depth:"depth",theme:"theme",thesis:"thesis",coverImage:"cover_image",isPublic:"is_public",isFavorited:"is_favorited",isPinned:"is_pinned",isArchived:"is_archived",isVault:"is_vault",itemIds:"artifact_ids",sourceRoomIds:"source_room_ids",dialogueLayers:"dialogue_layers",resonanceMetrics:"resonance_metrics",customStyling:"custom_styling",synthesis:"synthesis"};
       const clauses=["updated_at=NOW()"];const values:unknown[]=[];
       for(const [key,col]of Object.entries(map))if(body[key]!==undefined){values.push(body[key]);clauses.push(`${col}=$${values.length}`);}

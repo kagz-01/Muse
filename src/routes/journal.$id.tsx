@@ -34,6 +34,7 @@ import type {
 import type { MuseItem } from "../server/items";
 import { readDemoArray, toDemoItem, toDemoJournalEntry, toDemoThread } from "../utils/demo-storage";
 import { fetchWithOfflineQueue } from "../utils/sync-queue";
+import { uploadMediaFile } from "../utils/media-upload";
 
 export const Route = createFileRoute("/journal/$id")({ component: JournalDetail });
 
@@ -508,7 +509,7 @@ function JournalDetail() {
     setAttachmentError("");
   };
 
-  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
     input.value = "";
@@ -524,6 +525,32 @@ function JournalDetail() {
       : file.type.startsWith("audio/")
       ? "audio"
       : "file";
+
+    if (!isDemo) {
+      try {
+        const uploaded = await uploadMediaFile(file, "journal-attachment");
+        setAttachments((current) => [
+          ...current,
+          {
+            id: `${Date.now()}-${file.name}`,
+            type,
+            name: file.name,
+            url: uploaded.storageRef,
+            mimeType: file.type,
+            createdAt: Date.now(),
+          },
+        ]);
+        setAttachmentError("");
+      } catch (uploadError) {
+        setAttachmentError(
+          uploadError instanceof Error
+            ? uploadError.message
+            : "Unable to upload the selected file.",
+        );
+      }
+      return;
+    }
+
     setAttachments((current) => [
       ...current,
       {

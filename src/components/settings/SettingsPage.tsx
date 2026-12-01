@@ -11,6 +11,7 @@ import {
   fetchWithOfflineQueue,
   OfflineWriteQueuedError,
 } from "../../utils/sync-queue";
+import { uploadMediaFile } from "../../utils/media-upload";
 
 type Theme = "dark" | "dim" | "tint" | "light";
 type Accent =
@@ -605,13 +606,28 @@ export default function SettingsPage() {
     }
   };
 
-  const handleAvatar = (event: ChangeEvent<HTMLInputElement>) => {
+  const handleAvatar = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/") || file.size > 2 * 1024 * 1024) {
       setError("Choose an image smaller than 2 MB.");
       return;
     }
+    if (!isDemo) {
+      try {
+        const uploaded = await uploadMediaFile(file, "avatar");
+        patchProfile("avatarUrl", uploaded.url);
+        setError("");
+      } catch (uploadError) {
+        setError(
+          uploadError instanceof Error
+            ? uploadError.message
+            : "Unable to upload the selected image.",
+        );
+      }
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {

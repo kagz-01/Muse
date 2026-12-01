@@ -9,6 +9,10 @@ import {
   parseRoomInput,
   type RoomInput,
 } from "../../server/rooms";
+import {
+  InvalidMediaInputError,
+  persistMediaValue,
+} from "../../server/media";
 
 async function readRoomInput(request: Request): Promise<RoomInput | null> {
   if (request.headers.get("content-type")?.includes("multipart/form-data")) {
@@ -61,6 +65,13 @@ export async function postRoomsResponse(request: Request): Promise<Response> {
         status: 400,
       });
     }
+    if (input.coverImage !== undefined) {
+      input.coverImage = await persistMediaValue(
+        input.coverImage,
+        userId,
+        "room-cover",
+      );
+    }
 
     const room = await createRoomRecord(userId, {
       ...input,
@@ -71,6 +82,9 @@ export async function postRoomsResponse(request: Request): Promise<Response> {
       { status: 201 },
     );
   } catch (error) {
+    if (error instanceof InvalidMediaInputError) {
+      return new Response(error.message, { status: 400 });
+    }
     console.error("Room creation request failed:", error);
     return new Response("Internal Server Error", { status: 500 });
   }

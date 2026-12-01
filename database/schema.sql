@@ -1,7 +1,6 @@
 -- ==========================================
--- MUSE OS: CORE DATABASE SCHEMA
--- Hybrid Structure: Relational + JSONB Unstructured
--- Target Engine: PostgreSQL / CockroachDB
+-- MUSE: Canonical application schema
+-- Target engine: Supabase PostgreSQL
 -- ==========================================
 
 -- Extensions
@@ -30,7 +29,7 @@ CREATE TABLE IF NOT EXISTS users (
     milestones_unlocked INT[] DEFAULT ARRAY[]::INT[],
     reset_token_hash TEXT,
     reset_token_expires_at TIMESTAMP WITH TIME ZONE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 
 -- Application sessions replace the former Deno KV session store.
@@ -127,8 +126,8 @@ CREATE TABLE IF NOT EXISTS rooms (
     resonance_metrics JSONB DEFAULT '{"views": 0, "wovenCount": 0}'::jsonb,
     custom_styling JSONB,
     is_vault BOOLEAN NOT NULL DEFAULT false,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT NOW()
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- 4. Items and annotations
@@ -145,7 +144,7 @@ CREATE TABLE IF NOT EXISTS items (
     local_media_path TEXT,
     data_provenance JSONB DEFAULT '{"platform": "Web", "integrityHash": ""}'::jsonb,
     created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMP DEFAULT NOW()
+    updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS item_annotations (
@@ -154,7 +153,7 @@ CREATE TABLE IF NOT EXISTS item_annotations (
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
     annotation TEXT NOT NULL,
     created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMP DEFAULT NOW()
+    updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- 5. Threads and journal
@@ -184,8 +183,8 @@ CREATE TABLE IF NOT EXISTS threads (
     custom_styling JSONB,
     synthesis JSONB,
     ai_blueprint JSONB,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT NOW()
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS journal_entries (
@@ -206,8 +205,8 @@ CREATE TABLE IF NOT EXISTS journal_entries (
     nlp_analysis JSONB DEFAULT '{}'::jsonb,
     nlp_confidence NUMERIC(3,2),
     analyzed_at TIMESTAMPTZ,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT NOW()
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- 6. Artifacts and social graph
@@ -312,6 +311,29 @@ CREATE TABLE IF NOT EXISTS artifact_nlp_metadata (
     CHECK (artifact_id IS NOT NULL OR journal_id IS NOT NULL)
 );
 
+-- Idempotent additive upgrades retained from the former incremental migrations.
+ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS reset_token_hash TEXT,
+    ADD COLUMN IF NOT EXISTS reset_token_expires_at TIMESTAMPTZ;
+
+ALTER TABLE rooms
+    ADD COLUMN IF NOT EXISTS emoji TEXT,
+    ADD COLUMN IF NOT EXISTS category TEXT,
+    ADD COLUMN IF NOT EXISTS size TEXT DEFAULT 'medium',
+    ADD COLUMN IF NOT EXISTS mood TEXT,
+    ADD COLUMN IF NOT EXISTS custom_theme_hex TEXT,
+    ADD COLUMN IF NOT EXISTS cover_image TEXT,
+    ADD COLUMN IF NOT EXISTS notifications_enabled BOOLEAN NOT NULL DEFAULT true,
+    ADD COLUMN IF NOT EXISTS custom_styling JSONB,
+    ADD COLUMN IF NOT EXISTS is_vault BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE items
+    ADD COLUMN IF NOT EXISTS shared_with_user_id UUID
+    REFERENCES users(id) ON DELETE SET NULL;
+
+ALTER TABLE entanglements
+    ADD COLUMN IF NOT EXISTS request_message TEXT;
+
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_rooms_user_id ON rooms(user_id);
 CREATE INDEX IF NOT EXISTS idx_items_room_id ON items(room_id);
@@ -325,6 +347,13 @@ CREATE INDEX IF NOT EXISTS idx_artifacts_room_id ON artifacts(room_id);
 CREATE INDEX IF NOT EXISTS idx_artifacts_unstructured ON artifacts USING GIN (unstructured_data);
 CREATE INDEX IF NOT EXISTS idx_entanglements_requester ON entanglements(requester_id);
 CREATE INDEX IF NOT EXISTS idx_entanglements_addressee ON entanglements(addressee_id);
+CREATE INDEX IF NOT EXISTS idx_items_shared_with_user_id
+    ON items(shared_with_user_id)
+    WHERE shared_with_user_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_follows_follower ON follows(follower_id);
+CREATE INDEX IF NOT EXISTS idx_follows_followee ON follows(followee_id);
+CREATE INDEX IF NOT EXISTS idx_circle_members_circle ON circle_members(circle_id);
+CREATE INDEX IF NOT EXISTS idx_circle_members_user ON circle_members(user_id);
 CREATE INDEX IF NOT EXISTS idx_spark_reactions_item ON spark_reactions(item_id);
 CREATE INDEX IF NOT EXISTS idx_spark_comments_item ON spark_comments(item_id);
 CREATE INDEX IF NOT EXISTS idx_room_collaborators_room ON room_collaborators(room_id);
@@ -340,3 +369,78 @@ CREATE INDEX IF NOT EXISTS idx_artifacts_nlp_confidence ON artifacts(nlp_confide
 CREATE INDEX IF NOT EXISTS idx_artifacts_analyzed_at ON artifacts(analyzed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_journal_nlp_confidence ON journal_entries(nlp_confidence DESC);
 CREATE INDEX IF NOT EXISTS idx_journal_analyzed_at ON journal_entries(analyzed_at DESC);
+
+-- Muse authentication is session-based and enforced by the Node API. Keep
+-- Supabase's direct Data API roles from bypassing that authorization layer.
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_two_factor ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_login_challenges ENABLE ROW LEVEL SECURITY;
+ALTER TABLE streak_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE streak_sparks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE streak_entanglements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE rooms ENABLE ROW LEVEL SECURITY;
+ALTER TABLE items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE item_annotations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE threads ENABLE ROW LEVEL SECURITY;
+ALTER TABLE journal_entries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE artifacts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE circles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE follows ENABLE ROW LEVEL SECURITY;
+ALTER TABLE circle_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE entanglements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE spark_reactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE spark_comments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE perspective_reactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE room_collaborators ENABLE ROW LEVEL SECURITY;
+ALTER TABLE artifact_nlp_metadata ENABLE ROW LEVEL SECURITY;
+
+-- Private media lives in one bucket with owner-scoped paths:
+--   <user-id>/avatars/<uuid>.<ext>                 users.avatar_url
+--   <user-id>/room-covers/<uuid>.<ext>             rooms.cover_image
+--   <user-id>/thread-covers/<uuid>.<ext>           threads.cover_image
+--   <user-id>/journal-attachments/<uuid>.<ext>     synthesized_context.attachments[].url
+-- The Node API authorizes Muse sessions and issues signed upload/read URLs.
+-- Uploaded document originals sent to the AI service are not retained.
+INSERT INTO storage.buckets (
+    id,
+    name,
+    public,
+    file_size_limit,
+    allowed_mime_types
+)
+VALUES (
+    'muse-private-media',
+    'muse-private-media',
+    FALSE,
+    52428800,
+    ARRAY[
+        'image/avif',
+        'image/gif',
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+        'video/mp4',
+        'video/quicktime',
+        'video/webm',
+        'audio/aac',
+        'audio/mp4',
+        'audio/mpeg',
+        'audio/ogg',
+        'audio/wav',
+        'audio/webm',
+        'application/pdf',
+        'application/json',
+        'application/zip',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'text/csv',
+        'text/plain'
+    ]
+)
+ON CONFLICT (id) DO UPDATE
+SET name = EXCLUDED.name,
+    public = EXCLUDED.public,
+    file_size_limit = EXCLUDED.file_size_limit,
+    allowed_mime_types = EXCLUDED.allowed_mime_types;

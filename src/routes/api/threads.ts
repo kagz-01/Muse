@@ -3,6 +3,10 @@ import { getSessionUser, isDemoUser } from "../../server/auth";
 import { queryDB } from "../../server/db";
 import { hasRoomAccess } from "../../server/rooms";
 import { listThreads, mapThreadRow } from "../../server/threads";
+import {
+  InvalidMediaInputError,
+  persistMediaValue,
+} from "../../server/media";
 
 export const Route = createFileRoute("/api/threads")({
   server: { handlers: {
@@ -25,6 +29,13 @@ export const Route = createFileRoute("/api/threads")({
         const title = typeof body.title === "string" ? body.title.trim() : "";
         const roomId = typeof body.roomId === "string" ? body.roomId : null;
         if (!title || !roomId) return new Response("Title and roomId are required", { status: 400 });
+        if (body.coverImage !== undefined) {
+          body.coverImage = await persistMediaValue(
+            body.coverImage,
+            userId,
+            "thread-cover",
+          );
+        }
         const room = await queryDB("SELECT id FROM rooms WHERE id=$1 AND user_id=$2", roomId, userId);
         if (!room[0]) return new Response("Room not found or unauthorized", { status: 403 });
         const rows = await queryDB(
@@ -37,7 +48,13 @@ export const Route = createFileRoute("/api/threads")({
           Math.floor(Math.random()*40)+60,
         );
         return Response.json({ success:true, thread:mapThreadRow(rows[0]) },{status:201});
-      } catch (error) { console.error("Thread creation failed:",error); return new Response("Internal Server Error",{status:500}); }
+      } catch (error) {
+        if (error instanceof InvalidMediaInputError) {
+          return new Response(error.message, { status: 400 });
+        }
+        console.error("Thread creation failed:", error);
+        return new Response("Internal Server Error", { status: 500 });
+      }
     },
   }},
 });

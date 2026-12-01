@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as Icons from "lucide-react";
 import { readDemoArray } from "../../utils/demo-storage";
 import { fetchWithOfflineQueue } from "../../utils/sync-queue";
+import { uploadMediaFile } from "../../utils/media-upload";
 import EmojiInput from "./EmojiInput";
 
 type Theme = "indigo" | "emerald" | "rose" | "amber" | "cyan" | "slate";
@@ -276,8 +277,23 @@ export default function CreateRoomModal({
     setResumeDraft(null);
   };
 
-  const handleImagePick = (file: File | undefined) => {
+  const handleImagePick = async (file: File | undefined) => {
     if (!file) return;
+    if (!isDemo) {
+      try {
+        const uploaded = await uploadMediaFile(file, "room-cover");
+        setCoverImage(uploaded.url);
+        setError("");
+      } catch (uploadError) {
+        setError(
+          uploadError instanceof Error
+            ? uploadError.message
+            : "Unable to upload the selected cover image.",
+        );
+      }
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") setCoverImage(reader.result);

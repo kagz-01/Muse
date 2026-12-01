@@ -17,6 +17,7 @@ import type { MuseRoom } from "../server/rooms";
 import EmojiInput from "../components/create/EmojiInput";
 import { readDemoArray } from "../utils/demo-storage";
 import { fetchWithOfflineQueue } from "../utils/sync-queue";
+import { uploadMediaFile } from "../utils/media-upload";
 
 type Theme = "indigo" | "emerald" | "rose" | "amber" | "cyan" | "slate";
 const GALLERY_READY_KEY = "muse_rooms_gallery_initialized_v1";
@@ -311,6 +312,38 @@ function RoomEditPage() {
     : palettes.find((palette) => palette.name === form?.themeColor)?.hex ??
       "#6366f1";
 
+  const handleCoverPick = async (file: File | undefined) => {
+    if (!file || !form) return;
+    if (!isDemo) {
+      try {
+        const uploaded = await uploadMediaFile(file, "room-cover");
+        setForm((current) =>
+          current ? { ...current, coverImage: uploaded.url } : current
+        );
+        setError("");
+      } catch (uploadError) {
+        setError(
+          uploadError instanceof Error
+            ? uploadError.message
+            : "Unable to upload the selected cover image.",
+        );
+      }
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => setError("Unable to read the selected cover image.");
+    reader.onload = () => {
+      const dataUrl = reader.result;
+      if (typeof dataUrl === "string") {
+        setForm((current) =>
+          current ? { ...current, coverImage: dataUrl } : current
+        );
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const saveRoom = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!room || !form) return;
@@ -494,16 +527,7 @@ function RoomEditPage() {
                     onChange={(event) => {
                       const file = event.currentTarget.files?.[0];
                       event.currentTarget.value = "";
-                      if (!file) return;
-                      const reader = new FileReader();
-                      reader.onerror = () => setError("Unable to read the selected cover image.");
-                      reader.onload = () => {
-                        if (typeof reader.result === "string" && form) {
-                          setForm({ ...form, coverImage: reader.result });
-                          setError("");
-                        }
-                      };
-                      reader.readAsDataURL(file);
+                      void handleCoverPick(file);
                     }}
                   />
                   <label htmlFor="room-cover-url" className="sr-only">Cover image URL</label>

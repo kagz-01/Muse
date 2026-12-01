@@ -8,6 +8,10 @@ import {
   parseJournalAttachments,
   parseLinkedJournalArtifacts,
 } from "../../server/journal";
+import {
+  InvalidMediaInputError,
+  normalizeJournalAttachmentUrls,
+} from "../../server/media";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -62,7 +66,17 @@ export async function updateJournalEntryResponse(
   if (body.attachments !== undefined) {
     const attachments = parseJournalAttachments(body.attachments);
     if (!attachments) return new Response("Invalid attachments", { status: 400 });
-    contextUpdates.attachments = attachments;
+    try {
+      contextUpdates.attachments = await normalizeJournalAttachmentUrls(
+        attachments,
+        userId,
+      );
+    } catch (error) {
+      if (error instanceof InvalidMediaInputError) {
+        return new Response(error.message, { status: 400 });
+      }
+      throw error;
+    }
   }
   if (body.linkedArtifacts !== undefined) {
     const linkedArtifacts = parseLinkedJournalArtifacts(body.linkedArtifacts);

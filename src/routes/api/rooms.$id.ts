@@ -3,6 +3,10 @@ import { getSessionUser, isDemoUser } from "../../server/auth";
 import { queryDB, withTransaction } from "../../server/db";
 import { mapRoomRow, parseRoomInput, type RoomInput } from "../../server/rooms";
 import { DEMO_ROOMS } from "../../server/rooms";
+import {
+  InvalidMediaInputError,
+  persistMediaValue,
+} from "../../server/media";
 
 const updateFields: Array<[keyof RoomInput, string]> = [
   ["name", "title"],
@@ -81,6 +85,13 @@ export async function putRoomResponse(
         status: 400,
       });
     }
+    if (input.coverImage !== undefined) {
+      input.coverImage = await persistMediaValue(
+        input.coverImage,
+        userId,
+        "room-cover",
+      );
+    }
 
     const values: unknown[] = [];
     const clauses = ["updated_at = NOW()"];
@@ -102,6 +113,9 @@ export async function putRoomResponse(
     if (!rows[0]) return new Response("Not found", { status: 404 });
     return Response.json({ success: true, room: mapRoomRow(rows[0]) });
   } catch (error) {
+    if (error instanceof InvalidMediaInputError) {
+      return new Response(error.message, { status: 400 });
+    }
     console.error("Room update request failed:", error);
     return new Response("Internal Server Error", { status: 500 });
   }

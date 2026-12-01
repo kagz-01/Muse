@@ -68,6 +68,8 @@ import { Route as ApiFollowersUnfollowRouteImport } from './routes/api/followers
 import { Route as ApiHealthServicesRouteImport } from './routes/api/health/services'
 import { Route as ApiItemsIdRouteImport } from './routes/api/items.$id'
 import { Route as ApiJournalIdRouteImport } from './routes/api/journal.$id'
+import { Route as ApiMediaResolveRouteImport } from './routes/api/media.resolve'
+import { Route as ApiMediaUploadUrlRouteImport } from './routes/api/media.upload-url'
 import { Route as ApiPersonalityGreetingRouteImport } from './routes/api/personality/greeting'
 import { Route as ApiProfileUserIdRouteImport } from './routes/api/profile.$userId'
 import { Route as ApiRoomsIdRouteImport } from './routes/api/rooms.$id'
@@ -389,6 +391,16 @@ const ApiJournalIdRoute = ApiJournalIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => ApiJournalRoute,
 } as any)
+const ApiMediaResolveRoute = ApiMediaResolveRouteImport.update({
+  id: '/api/media/resolve',
+  path: '/api/media/resolve',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMediaUploadUrlRoute = ApiMediaUploadUrlRouteImport.update({
+  id: '/api/media/upload-url',
+  path: '/api/media/upload-url',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPersonalityGreetingRoute = ApiPersonalityGreetingRouteImport.update({
   id: '/api/personality/greeting',
   path: '/api/personality/greeting',
@@ -562,6 +574,8 @@ export interface FileRoutesByFullPath {
   '/api/health/services': typeof ApiHealthServicesRoute
   '/api/items/$id': typeof ApiItemsIdRouteWithChildren
   '/api/journal/$id': typeof ApiJournalIdRouteWithChildren
+  '/api/media/resolve': typeof ApiMediaResolveRoute
+  '/api/media/upload-url': typeof ApiMediaUploadUrlRoute
   '/api/personality/greeting': typeof ApiPersonalityGreetingRoute
   '/api/profile/$userId': typeof ApiProfileUserIdRoute
   '/api/rooms/$id': typeof ApiRoomsIdRoute
@@ -645,6 +659,8 @@ export interface FileRoutesByTo {
   '/api/health/services': typeof ApiHealthServicesRoute
   '/api/items/$id': typeof ApiItemsIdRouteWithChildren
   '/api/journal/$id': typeof ApiJournalIdRouteWithChildren
+  '/api/media/resolve': typeof ApiMediaResolveRoute
+  '/api/media/upload-url': typeof ApiMediaUploadUrlRoute
   '/api/personality/greeting': typeof ApiPersonalityGreetingRoute
   '/api/profile/$userId': typeof ApiProfileUserIdRoute
   '/api/rooms/$id': typeof ApiRoomsIdRoute
@@ -729,6 +745,8 @@ export interface FileRoutesById {
   '/api/health/services': typeof ApiHealthServicesRoute
   '/api/items/$id': typeof ApiItemsIdRouteWithChildren
   '/api/journal/$id': typeof ApiJournalIdRouteWithChildren
+  '/api/media/resolve': typeof ApiMediaResolveRoute
+  '/api/media/upload-url': typeof ApiMediaUploadUrlRoute
   '/api/personality/greeting': typeof ApiPersonalityGreetingRoute
   '/api/profile/$userId': typeof ApiProfileUserIdRoute
   '/api/rooms/$id': typeof ApiRoomsIdRoute
@@ -814,6 +832,8 @@ export interface FileRouteTypes {
     | '/api/health/services'
     | '/api/items/$id'
     | '/api/journal/$id'
+    | '/api/media/resolve'
+    | '/api/media/upload-url'
     | '/api/personality/greeting'
     | '/api/profile/$userId'
     | '/api/rooms/$id'
@@ -897,6 +917,8 @@ export interface FileRouteTypes {
     | '/api/health/services'
     | '/api/items/$id'
     | '/api/journal/$id'
+    | '/api/media/resolve'
+    | '/api/media/upload-url'
     | '/api/personality/greeting'
     | '/api/profile/$userId'
     | '/api/rooms/$id'
@@ -980,6 +1002,8 @@ export interface FileRouteTypes {
     | '/api/health/services'
     | '/api/items/$id'
     | '/api/journal/$id'
+    | '/api/media/resolve'
+    | '/api/media/upload-url'
     | '/api/personality/greeting'
     | '/api/profile/$userId'
     | '/api/rooms/$id'
@@ -1051,6 +1075,8 @@ export interface RootRouteChildren {
   ApiCommunityCollaboratorsRoute: typeof ApiCommunityCollaboratorsRoute
   ApiCommunityStreamRoute: typeof ApiCommunityStreamRoute
   ApiHealthServicesRoute: typeof ApiHealthServicesRoute
+  ApiMediaResolveRoute: typeof ApiMediaResolveRoute
+  ApiMediaUploadUrlRoute: typeof ApiMediaUploadUrlRoute
   ApiPersonalityGreetingRoute: typeof ApiPersonalityGreetingRoute
   ApiSynthesisCreateArtifactRoute: typeof ApiSynthesisCreateArtifactRoute
   ApiSynthesisParseRoute: typeof ApiSynthesisParseRoute
@@ -1480,6 +1506,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiJournalIdRouteImport
       parentRoute: typeof ApiJournalRoute
     }
+    '/api/media/resolve': {
+      id: '/api/media/resolve'
+      path: '/api/media/resolve'
+      fullPath: '/api/media/resolve'
+      preLoaderRoute: typeof ApiMediaResolveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/media/upload-url': {
+      id: '/api/media/upload-url'
+      path: '/api/media/upload-url'
+      fullPath: '/api/media/upload-url'
+      preLoaderRoute: typeof ApiMediaUploadUrlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/personality/greeting': {
       id: '/api/personality/greeting'
       path: '/api/personality/greeting'
@@ -1874,6 +1914,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCommunityCollaboratorsRoute: ApiCommunityCollaboratorsRoute,
   ApiCommunityStreamRoute: ApiCommunityStreamRoute,
   ApiHealthServicesRoute: ApiHealthServicesRoute,
+  ApiMediaResolveRoute: ApiMediaResolveRoute,
+  ApiMediaUploadUrlRoute: ApiMediaUploadUrlRoute,
   ApiPersonalityGreetingRoute: ApiPersonalityGreetingRoute,
   ApiSynthesisCreateArtifactRoute: ApiSynthesisCreateArtifactRoute,
   ApiSynthesisParseRoute: ApiSynthesisParseRoute,

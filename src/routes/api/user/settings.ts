@@ -2,6 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { getSessionUser, isDemoUser } from "../../../server/auth";
 import { DEMO_USER } from "../../../server/demo-user";
 import { executeDB, queryDB } from "../../../server/db";
+import {
+  InvalidMediaInputError,
+  persistMediaValue,
+} from "../../../server/media";
 
 type SettingsRecord = Record<string, unknown>;
 
@@ -96,6 +100,21 @@ export const Route = createFileRoute("/api/user/settings")({
           return new Response("Invalid JSON", { status: 400 });
         }
         if (!isRecord(body)) return new Response("Invalid JSON", { status: 400 });
+
+        if (body.avatarUrl !== undefined) {
+          try {
+            body.avatarUrl = await persistMediaValue(
+              body.avatarUrl,
+              userId,
+              "avatar",
+            );
+          } catch (error) {
+            if (error instanceof InvalidMediaInputError) {
+              return new Response(error.message, { status: 400 });
+            }
+            throw error;
+          }
+        }
 
         if (typeof body.username === "string" && body.username) {
           const conflicts = await queryDB(

@@ -1,8 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getSessionUser, isDemoUser } from "../../server/auth";
 import { queryDB } from "../../server/db";
-import { listJournalEntries, mapJournalRow } from "../../server/journal";
+import {
+  listJournalEntries,
+  mapJournalRow,
+  parseJournalAttachments,
+} from "../../server/journal";
 import { generateBlockchainHash } from "../../server/crypto";
+import {
+  InvalidMediaInputError,
+  normalizeJournalAttachmentUrls,
+} from "../../server/media";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -49,6 +57,21 @@ export async function createJournalEntryResponse(
       }
     }
 
+    let synthesizedContext = body.synthesizedContext ?? null;
+    if (
+        isRecord(synthesizedContext) &&
+        synthesizedContext.attachments !== undefined
+    ) {
+        const attachments = parseJournalAttachments(
+          synthesizedContext.attachments,
+        );
+        if (!attachments) return new Response("Invalid attachments", { status: 400 });
+        synthesizedContext = {
+          ...synthesizedContext,
+          attachments: await normalizeJournalAttachmentUrls(attachments, userId),
+        };
+    }
+
     const rows = await queryDB(
       `INSERT INTO journal_entries (user_id,thread_id,raw_thought,blockchain_hash,mood,tags,is_favorited,is_pinned,is_archived,is_public,synthesized_context)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
@@ -62,11 +85,14 @@ export async function createJournalEntryResponse(
       body.isPinned === true,
       body.isArchived === true,
       body.isPublic === true,
-      body.synthesizedContext ?? null,
+      synthesizedContext,
     );
     if (!rows[0]) throw new Error("Journal insert returned no entry");
     return Response.json({ success: true, entry: mapJournalRow(rows[0]) });
   } catch (error) {
+    if (error instanceof InvalidMediaInputError) {
+      return new Response(error.message, { status: 400 });
+    }
     console.error("Journal creation failed:", error);
     return new Response("Internal Server Error", { status: 500 });
   }

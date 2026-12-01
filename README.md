@@ -98,7 +98,7 @@ npm install
 npm run dev
 ```
 
-Copy `.env.example` to `.env` and set `DATABASE_URL` before using database-backed features. Room synthesis also requires `DATABASE_URL` and `OPENAI_API_KEY` on the AI Engine service.
+Copy `.env.example` to `.env.local` and set `DATABASE_URL` before using database-backed features. For Supabase, use the pooled connection URL for runtime access and set `DIRECT_DATABASE_URL` to the direct connection URL for schema migrations. The migration script loads `.env.local` (then `.env`) and prefers the direct URL. Room synthesis also requires `DATABASE_URL` and `OPENAI_API_KEY` on the AI Engine service.
 Server-side AI, password-reset email, and 2FA require `GROQ_API_KEY`, `RESEND_API_KEY`, and `MUSE_TOTP_ENCRYPTION_KEY` respectively when those features are enabled. Keep these values in server/container environment configuration, not client code.
 
 Open `http://localhost:3000`.
@@ -141,13 +141,24 @@ docker compose up --build muse-app
 
 ### Database quickstart
 
-The database schema is in `database/schema.sql` and targets PostgreSQL / CockroachDB.
+`database/schema.sql` is the single Supabase setup file. It contains the application tables, indexes, idempotent additive upgrades from the former SQL migrations, RLS configuration, and the private Storage bucket. It is safe to re-run and is Supabase-specific because it provisions `storage.buckets`.
 
 ```bash
-psql your_database_name < database/schema.sql
+npm run db:migrate
 ```
 
-If you need a local Postgres instance, use Docker or your preferred local setup.
+Application tables have RLS enabled without Supabase client-role policies because authorization remains in Muse's server-side sessions; the server's database role must own these tables or have `BYPASSRLS`. The bucket `muse-private-media` is private, allows up to 50 MiB per object, and restricts MIME types. Apply the same file from the Supabase SQL Editor with **Run** if you prefer the dashboard.
+
+Storage inventory:
+- Avatars: `users.avatar_url` → `<user-id>/avatars/…`
+- Room covers: `rooms.cover_image` → `<user-id>/room-covers/…`
+- Thread covers: `threads.cover_image` → `<user-id>/thread-covers/…`
+- Journal attachments: `journal_entries.synthesized_context.attachments[].url` → `<user-id>/journal-attachments/…`
+- Original documents sent to the AI extraction service are not retained, so they do not currently need bucket storage.
+
+The app authorizes uploads through Muse sessions, uses signed upload URLs, and only returns expiring signed read URLs from authorized app responses. SQL setup does not move existing data. After existing Muse records are present in the configured database, `npm run db:migrate-media` performs a read-only dry run for data-URL media; add `-- --apply` only after verifying the database and bucket. This command migrates media references, not the rest of the database. Older journal attachments stored only as browser-local `blob:` URLs have no server-side file bytes to migrate.
+
+The single schema file requires Supabase's managed `storage` schema and is not intended for vanilla PostgreSQL.
 
 ## Important reference docs
 
